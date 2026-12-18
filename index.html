@@ -195,7 +195,7 @@ button:disabled{opacity:.45;cursor:default}
 .kv{padding:10px 14px;display:flex;gap:24px;flex-wrap:wrap;color:var(--dim)}
 .seckv{padding:8px 14px 8px 46px;gap:6px 22px;font-size:13px;border-bottom:1px solid var(--row-line)}
 .nullv{color:var(--faint);font-style:italic}
-.ttag{margin-left:5px;padding:0 4px;border-radius:3px;font-size:10px;font-weight:600;background:var(--warn-bg, rgba(240,140,0,.15));color:var(--orange);vertical-align:1px}
+.tnwrap{display:inline-flex;align-items:center;gap:5px}.warnico{width:13px;height:13px;flex:none}
 .cell.textnum{box-shadow:inset 0 -2px 0 var(--orange)}
 .kv b{color:var(--text);font-weight:500;margin-left:6px}
 
@@ -904,7 +904,7 @@ function rowHtml(node, depth, cols, sorted, odd, open, away){
     let text = cell && fmtCell(cell.v, c) !== '' ? esc(fmtCell(cell.v, c)) : (node.colors[c] ? '<i>empty</i>' : '');
     const tn = isTextNumber(node.fields[c], c);
     if (node.fields[c] === null) text = '<i class="nullv" title="null in the file">null</i>';
-    else if (tn){ k.push('textnum'); text = `<span title="Saved as text, not a number. Edit the cell to fix it.">${text}<b class="ttag">text</b></span>`; }
+    else if (tn){ k.push('textnum'); text = `<span class="tnwrap" title="Saved as text, not a number. Press Enter on the cell to fix it."><svg class="warnico" viewBox="0 0 16 16" aria-label="Warning: saved as text"><path d="M8 1.5 15 14H1z" fill="var(--orange)"/><path d="M8 6v3.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".9" fill="#fff"/></svg>${text}</span>`; }
     if (cell && cell.rolled) text = `<span class="mark">${TOTAL_MARK[cell.mode]}</span> ${text}`;
     const link = node.links && node.links[c];
     if (link) text = `<span class="linked">${text}<button class="jump" data-jump="${esc(link.path)}" aria-label="Go to ${esc(link.label)}" title="Go to ${esc(link.label)}">↗</button></span>`;
