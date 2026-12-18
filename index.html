@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>json-lens</title>
+<meta name="claude:search" content="A JSON viewer that shows any JSON file as an expandable tree-table with columns, folder totals and spreadsheet-style highlight rules. Drop a JSON file or load a sample asset size report, then sort, search and color cells by rules. Similar to a file explorer crossed with Excel conditional formatting.">
 <style>
 :root{
   --bg:#1e1f22;--panel:#26272b;--row:#2b2c30;--row2:#28292d;--line:#3a3b40;
@@ -77,7 +78,7 @@ td.empty{color:#5c5d63}
       <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. Rules with Warn checked add a count badge to every parent folder.</p>
       <p class="hint">Folders with no value of their own show the total of their children, in italics.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button id="exportRules">Export rules</button>
+        <button id="exportRules">Copy rules</button>
         <button id="resetRules">Reset rules</button>
       </div>
     </aside>
@@ -311,7 +312,7 @@ function readFile(file){
   const fr = new FileReader();
   fr.onload = () => {
     try { load(JSON.parse(fr.result), file.name); }
-    catch (e){ alert('Could not read ' + file.name + ' as JSON:\n' + e.message); }
+    catch (e){ document.getElementById('fileName').textContent = 'Could not read ' + file.name + ' as JSON: ' + e.message; }
   };
   fr.readAsText(file);
 }
@@ -350,9 +351,11 @@ document.getElementById('addRule').onclick = () => {
   saveRules(); renderRules();
 };
 document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); saveRules(); renderRules(); refresh(); };
-document.getElementById('exportRules').onclick = () => {
-  const blob = new Blob([JSON.stringify({ rules }, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'rules.lens.json'; a.click();
+document.getElementById('exportRules').onclick = async e => {
+  const btn = e.currentTarget;
+  try { await navigator.clipboard.writeText(JSON.stringify({ rules }, null, 2)); btn.textContent = 'Copied'; }
+  catch (err){ btn.textContent = 'Copy failed'; }
+  setTimeout(() => { btn.textContent = 'Copy rules'; }, 1500);
 };
 
 // ---------- table events ----------

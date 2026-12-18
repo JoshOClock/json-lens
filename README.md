@@ -19,7 +19,7 @@ No build step and no dependencies. It's one HTML file.
 - **Sorting.** Click a column header to sort each folder's children by that column. Click again to reverse, and a third time to go back to file order. Sorting only changes the view, never the file. Empty values always sort last.
 - **Search.** Filters to matching rows and keeps their parent folders visible.
 
-Rules are saved in the browser. **Export rules** downloads them as `rules.lens.json`.
+Rules are saved in the browser. **Copy rules** copies them as JSON.
 
 ## Size columns
 
