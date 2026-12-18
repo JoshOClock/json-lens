@@ -103,6 +103,22 @@ button:disabled{opacity:.45;cursor:default}
 .bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
 .bt{height:12px;background:var(--row-line);border-radius:0 4px 4px 0;overflow:hidden}
 .bf{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
+.bstack{display:flex;flex-direction:column;gap:2px}.cbar.two .bt{height:8px}.cbar.two .bv{font-size:11px;line-height:1.15}
+.ctools{display:flex;gap:6px;margin:-2px 0 10px}
+.csel{height:26px;padding:0 6px;font:inherit;font-size:12px;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:6px}
+.vs{color:var(--dim);font-weight:400}
+.clegend em{font-style:normal;margin-left:auto}.clegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--dim);margin-bottom:6px}
+.clegend i,.sharelist i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.csvg{width:100%;height:auto;display:block;overflow:visible}
+.csvg .cg{stroke:var(--row-line);stroke-width:1}.csvg .ca{stroke:var(--line);stroke-width:1}
+.csvg .ct{fill:var(--dim);font-size:12px;font-family:inherit}.csvg .cl{fill:var(--text)}
+.csvg .cpt{cursor:pointer}.csvg .cpt:hover rect{fill:var(--row-hover)}.csvg .cpt:hover circle[r="5"],.csvg .cpt:hover path{opacity:.8}
+.sharebar{display:flex;gap:2px;height:18px;border-radius:4px;overflow:hidden;margin:4px 0 10px}
+.sharebar span{min-width:2px;cursor:pointer}.sharebar span:not([data-jump]){cursor:default}
+.sharelist{list-style:none;margin:0;padding:0;font-size:12px}
+.sharelist li{display:grid;grid-template-columns:auto 1fr auto 5em;gap:8px;align-items:center;padding:3px 4px;border-radius:4px}
+.sharelist li[data-jump]{cursor:pointer}.sharelist li[data-jump]:hover{background:var(--row-hover)}
+.sharelist b{font-weight:600;font-variant-numeric:tabular-nums}.sharelist em{font-style:normal;color:var(--dim);text-align:right;font-variant-numeric:tabular-nums}
 .bv{color:var(--dim);font-variant-numeric:tabular-nums;text-align:right;min-width:3.5em}
 .pop .fold{display:flex;align-items:center;gap:8px;margin-bottom:10px;color:var(--dim)}
 .addcol{width:100%;margin:4px 0 2px;font-size:12px}
@@ -337,7 +353,7 @@ let totals = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens
 const DEFAULT_REFS = [{ section:'$.items', col:'type', target:'$.itemTypes' }, { section:'$.worlds', col:'boss', target:'$.characters' }];
 let refs = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-refs-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_REFS.map(t => ({...t})); })();
 const refOf = (sec, col) => { const t = refs.find(x => x.section === sec && x.col === col); return t ? t.target : null; };
-const DEFAULT_CHARTS = [{ section:'$.characters', col:'hp' }, { section:'$.worlds', col:'goldReward' }];
+const DEFAULT_CHARTS = [{ section:'$.characters', col:'hp', type:'bar' }, { section:'$.characters', col:'attack', type:'scatter', vs:'defense' }, { section:'$.worlds', col:'goldReward', type:'column', vs:'difficulty' }];
 let charts = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-charts-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_CHARTS.map(t => ({...t})); })();
 const chartOn = (sec, col) => charts.some(x => x.section === sec && x.col === col);
 const totalOf = (sec, col) => { const t = totals.find(x => x.section === sec && x.col === col); return t ? t.mode : null; };
@@ -607,24 +623,104 @@ function footHtml(s){
   }).join('');
   return `<div class="row foot" role="row"><div class="cell handle" role="cell"></div><div class="cell" role="cell">Total</div>${cells}</div>`;
 }
-// Charts under a section: one bar per top-level row, in the table's current order.
+// Charts under a section. Each chart has a type, and can compare its column with a second one.
+const CHART_TYPES = { bar:'Bars', column:'Columns', line:'Line', scatter:'Scatter', share:'Share' };
+const SHARE_HUES = ['blue','orange','purple','green','red','yellow'];
+const chartOf = (sec, col) => charts.find(x => x.section === sec && x.col === col);
+const svgEsc = esc;
+function chartBody(type, pts, c, vs, single){
+  // Two columns on one scale only when their sizes are alike; otherwise each is shown as % of its own max.
+  const maxA = Math.max(0, ...pts.map(p => p.v ?? 0)), maxB = Math.max(0, ...pts.map(p => p.b ?? 0));
+  const indexed = vs && type !== 'scatter' && maxA > 0 && maxB > 0 && Math.max(maxA, maxB) / Math.min(maxA, maxB) > 3;
+  const val = (p, k) => { const v = k === 'b' ? p.b : p.v; return indexed && v !== undefined ? v / (k === 'b' ? maxB : maxA) * 100 : v; };
+  const raw = (p, k) => k === 'b' ? p.b : p.v;
+  const fmt = (v, k) => fmtCell(v, k === 'b' ? vs : c);
+  const missingB = vs && pts.every(p => p.b === undefined);
+  const tip = p => `${p.n.label}: ${prettyName(c)} ${fmtCell(p.v, c)}${vs && p.b !== undefined ? `, ${prettyName(vs)} ${fmtCell(p.b, vs)}` : ''}`;
+  const colorA = p => single && p.n.colors && p.n.colors[c] ? `var(--${p.n.colors[c]})` : 'var(--accent)';
+  const series = vs ? ['a','b'] : ['a'];
+  const sColor = k => k === 'b' ? 'var(--orange)' : 'var(--accent)';
+  const legend = vs ? `<div class="clegend"><span><i style="background:var(--accent)"></i>${esc(prettyName(c))}</span><span><i style="background:var(--orange)"></i>${esc(prettyName(vs))}${missingB ? ' (no values on these rows; set a total for it)' : ''}</span>${indexed ? '<em>Sizes differ, so each is shown as % of its own max</em>' : ''}</div>` : '';
+  if (type === 'bar'){
+    const max = Math.max(0, ...pts.flatMap(p => series.map(k => val(p, k) ?? 0)));
+    const w = v => max > 0 && v !== undefined ? Math.max(0, v) / max * 100 : 0;
+    return legend + pts.map(p => `<button class="cbar${vs ? ' two' : ''}" data-jump="${esc(p.n.path)}" title="${esc(tip(p))}"><span class="bl">${esc(p.n.label)}</span>
+      <span class="bstack">${series.map(k => `<span class="bt"><span class="bf" style="width:${w(val(p, k))}%;background:${k === 'a' ? colorA(p) : sColor(k)}"></span></span>`).join('')}</span>
+      <span class="bv">${series.map(k => raw(p, k) === undefined ? '–' : esc(fmt(raw(p, k), k))).join('<br>')}</span></button>`).join('');
+  }
+  if (type === 'share'){
+    const pos = pts.filter(p => p.v > 0), total = pos.reduce((t, p) => t + p.v, 0);
+    if (!total) return '<p class="hint">Share needs positive values.</p>';
+    const sorted = [...pos].sort((x, y) => y.v - x.v), top = sorted.slice(0, 5), rest = sorted.slice(5);
+    const segs = top.map((p, i) => ({ label: p.n.label, v: p.v, path: p.n.path, hue: SHARE_HUES[i] }));
+    if (rest.length) segs.push({ label: `Other (${rest.length})`, v: rest.reduce((t, p) => t + p.v, 0), hue: 'gray' });
+    const pct = v => (v / total * 100);
+    return `<div class="sharebar">${segs.map(g => `<span${g.path ? ` data-jump="${esc(g.path)}"` : ''} style="flex:${g.v} 0 0;background:var(--${g.hue})" title="${esc(g.label)}: ${esc(fmtCell(g.v, c))} (${pct(g.v).toFixed(1)}%)"></span>`).join('')}</div>
+      <ul class="sharelist">${segs.map(g => `<li${g.path ? ` data-jump="${esc(g.path)}"` : ''}><i style="background:var(--${g.hue})"></i><span>${esc(g.label)}</span><b>${pct(g.v).toFixed(1)}%</b><em>${esc(fmtCell(g.v, c))}</em></li>`).join('')}</ul>
+      <p class="hint">Total ${esc(fmtCell(total, c))}${vs ? '. Share shows one column, so Compare is ignored.' : ''}</p>`;
+  }
+  // SVG charts: columns, line, scatter
+  const W = 560, H = 220, L = 46, R = 12, T = 10, B = type === 'scatter' ? 34 : 46;
+  const pw = W - L - R, ph = H - T - B;
+  const nice = m => { if (m <= 0) return 1; const e = Math.pow(10, Math.floor(Math.log10(m))), f = m / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e; };
+  const short = v => Math.abs(v) >= 1e6 ? +(v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e3 ? +(v / 1e3).toFixed(1) + 'k' : +v.toFixed(2) + '';
+  const grid = (max, y, pc) => [0, .25, .5, .75, 1].map(f => `<line class="cg" x1="${L}" x2="${W - R}" y1="${y(max * f)}" y2="${y(max * f)}"/><text class="ct" x="${L - 6}" y="${y(max * f) + 4}" text-anchor="end">${short(max * f)}${pc ? '%' : ''}</text>`).join('');
+  if (type === 'scatter'){
+    if (!vs) return '<p class="hint">Scatter plots one column against another. Pick a column under Compare.</p>';
+    const both = pts.filter(p => p.b !== undefined);
+    const mx = nice(Math.max(0, ...both.map(p => p.v))), my = nice(Math.max(0, ...both.map(p => p.b)));
+    const x = v => L + Math.max(0, v) / mx * pw, y = v => T + ph - Math.max(0, v) / my * ph;
+    const xt = [0, .5, 1].map(f => `<text class="ct" x="${x(mx * f)}" y="${T + ph + 16}" text-anchor="middle">${short(mx * f)}</text>`).join('');
+    return `<svg class="csvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(prettyName(vs))} against ${esc(prettyName(c))}">${grid(my, y)}${xt}
+      <text class="ct" x="${L + pw / 2}" y="${H - 4}" text-anchor="middle">${esc(prettyName(c))} →</text>
+      <text class="ct" x="${L + 4}" y="${T + 10}">↑ ${esc(prettyName(vs))}</text>
+      ${both.map(p => `<g class="cpt" data-jump="${esc(p.n.path)}"><title>${esc(tip(p))}</title><circle cx="${x(p.v)}" cy="${y(p.b)}" r="12" fill="transparent"/><circle cx="${x(p.v)}" cy="${y(p.b)}" r="5" fill="${colorA(p)}" stroke="var(--panel)" stroke-width="2"/></g>`).join('')}
+      ${(() => { const placed = []; return both.length > 20 ? '' : both.map(p => {
+        const t = p.n.label.length > 12 ? p.n.label.slice(0, 11) + '…' : p.n.label, lx = x(p.v) + 8, ly = y(p.b) - 7, lw = t.length * 6.5;
+        if (lx + lw > W || placed.some(q => lx < q[0] + q[2] && q[0] < lx + lw && Math.abs(ly - q[1]) < 13)) return '';
+        placed.push([lx, ly, lw]); return `<text class="ct cl" x="${lx}" y="${ly}">${esc(t)}</text>`; }).join(''); })()}</svg>`;
+  }
+  const max = indexed ? 100 : nice(Math.max(0, ...pts.flatMap(p => series.map(k => val(p, k) ?? 0))));
+  const y = v => T + ph - Math.max(0, v) / max * ph, slot = pw / Math.max(1, pts.length);
+  const cx = i => L + slot * (i + .5);
+  const rot = pts.length > 8;
+  const labels = pts.map((p, i) => { const t = p.n.label.length > 10 ? p.n.label.slice(0, 9) + '…' : p.n.label;
+    return rot ? `<text class="ct" text-anchor="end" transform="translate(${cx(i) + 3},${T + ph + 12}) rotate(-35)">${esc(t)}</text>` : `<text class="ct" x="${cx(i)}" y="${T + ph + 16}" text-anchor="middle">${esc(t)}</text>`; }).join('');
+  let marks = '';
+  if (type === 'column'){
+    const bw = Math.min(28, slot * .7 / series.length);
+    marks = pts.map((p, i) => `<g class="cpt" data-jump="${esc(p.n.path)}"><title>${esc(tip(p))}</title><rect x="${cx(i) - slot / 2}" y="${T}" width="${slot}" height="${ph}" fill="transparent"/>${series.map((k, j) => {
+      const v = val(p, k); if (v === undefined) return '';
+      const x0 = cx(i) - bw * series.length / 2 - (series.length - 1) + j * (bw + 2), h = Math.max(1, T + ph - y(v));
+      return `<path d="M${x0},${T + ph}v${-(h - 4)}a4,4 0 0 1 4,-4h${bw - 8}a4,4 0 0 1 4,4v${h - 4}z" fill="${k === 'a' ? colorA(p) : sColor(k)}"/>`; }).join('')}</g>`).join('');
+  } else {
+    marks = series.map(k => { const ps = pts.map((p, i) => [cx(i), val(p, k)]).filter(q => q[1] !== undefined);
+      return `<polyline fill="none" stroke="${sColor(k)}" stroke-width="2" stroke-linejoin="round" points="${ps.map(q => `${q[0]},${y(q[1])}`).join(' ')}"/>`; }).join('')
+      + pts.map((p, i) => `<g class="cpt" data-jump="${esc(p.n.path)}"><title>${esc(tip(p))}</title><rect x="${cx(i) - slot / 2}" y="${T}" width="${slot}" height="${ph}" fill="transparent"/>${series.map(k => val(p, k) === undefined ? '' : `<circle cx="${cx(i)}" cy="${y(val(p, k))}" r="4" fill="${k === 'a' ? colorA(p) : sColor(k)}" stroke="var(--panel)" stroke-width="2"/>`).join('')}</g>`).join('');
+  }
+  return legend + `<svg class="csvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(prettyName(c))}${vs ? ' and ' + esc(prettyName(vs)) : ''} by row">${grid(max, y, indexed)}<line class="ca" x1="${L}" x2="${W - R}" y1="${T + ph}" y2="${T + ph}"/>${marks}${labels}</svg>`;
+}
 function chartsHtml(s){
   const sec = s.node.jpath, cols = s.cols.filter(c => chartOn(sec, c) && columnTypes[c] === 'number');
   if (!cols.length) return '';
   const sort = sorts[s.node.path];
   const rows = sortedChildren(s.node, sort).filter(n => n.visible !== false);
+  const numCols = s.cols.filter(c => columnTypes[c] === 'number');
+  const num = (n, k) => n.vals[k] && typeof n.vals[k].v === 'number' ? n.vals[k].v : undefined;
   return '<div class="charts">' + cols.map(c => {
-    const pts = rows.map(n => ({ n, v: n.vals[c] && typeof n.vals[c].v === 'number' ? n.vals[c].v : undefined })).filter(p => p.v !== undefined);
-    const shown = pts.slice(0, 40), max = Math.max(0, ...shown.map(p => p.v));
+    const ch = chartOf(sec, c), type = CHART_TYPES[ch.type] ? ch.type : 'bar';
+    const vs = ch.vs && ch.vs !== c && numCols.includes(ch.vs) ? ch.vs : undefined;
+    const pts = rows.map(n => ({ n, v: num(n, c), b: vs ? num(n, vs) : undefined })).filter(p => p.v !== undefined || p.b !== undefined);
+    const shown = pts.slice(0, 40);
     const mode = totalOf(sec, c);
-    const note = s.node.children.some(n => n.children.length) && mode ? ` · folders show ${TOTAL_MODES[mode].toLowerCase()}` : '';
-    return `<figure class="chart"><figcaption><b>${esc(prettyName(c))}</b><span>${shown.length} row${shown.length === 1 ? '' : 's'}${note}${pts.length > shown.length ? ` · first 40 of ${pts.length}` : ''}</span>
+    const folders = s.node.children.some(n => n.children.length);
+    const note = folders && mode ? ` · folders show ${TOTAL_MODES[mode].toLowerCase()}` : '';
+    const typeSel = `<select class="csel" data-ctype="${esc(sec)}" data-ccol="${esc(c)}" aria-label="Chart type">${Object.entries(CHART_TYPES).map(([k, l]) => `<option value="${k}"${k === type ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+    const vsSel = `<select class="csel" data-cvs="${esc(sec)}" data-ccol="${esc(c)}" aria-label="Compare with">${['<option value="">Compare…</option>'].concat(numCols.filter(k => k !== c).map(k => `<option value="${esc(k)}"${k === vs ? ' selected' : ''}>vs ${esc(prettyName(k))}</option>`)).join('')}</select>`;
+    return `<figure class="chart"><figcaption><b>${esc(prettyName(c))}${vs ? ` <span class="vs">vs</span> ${esc(prettyName(vs))}` : ''}</b><span>${shown.length} row${shown.length === 1 ? '' : 's'}${note}${pts.length > shown.length ? ` · first 40 of ${pts.length}` : ''}</span>
       <button class="chartx" data-chart="${esc(sec)}" data-ccol="${esc(c)}" aria-label="Hide ${esc(prettyName(c))} chart">✕</button></figcaption>
-      ${shown.length ? shown.map(p => {
-        const w = max > 0 ? Math.max(0, p.v) / max * 100 : 0;
-        const color = p.n.colors && p.n.colors[c] ? `var(--${p.n.colors[c]})` : 'var(--accent)';
-        return `<button class="cbar" data-jump="${esc(p.n.path)}" title="${esc(p.n.label)}: ${esc(fmtCell(p.v, c))}"><span class="bl">${esc(p.n.label)}</span><span class="bt"><span class="bf" style="width:${w}%;background:${color}"></span></span><span class="bv">${esc(fmtCell(p.v, c))}</span></button>`;
-      }).join('') : `<p class="hint">No values${s.node.children.some(n => n.children.length) && !mode ? '. Set a total so folder rows have a value to chart.' : '.'}</p>`}
+      <div class="ctools">${typeSel}${numCols.length > 1 ? vsSel : ''}</div>
+      ${shown.length ? chartBody(type, shown, c, vs, !vs) : `<p class="hint">No values${folders && !mode ? '. Set a total so folder rows have a value to chart.' : '.'}</p>`}
     </figure>`;
   }).join('') + '</div>';
 }
@@ -1337,7 +1433,7 @@ function renameKey(secPath, from, to){
   rules.forEach(r => { if (r.section === sec.jpath && r.col === from) r.col = to; });
   totals.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; });
   refs.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; });
-  charts.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; });
+  charts.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; if (t.section === sec.jpath && t.vs === from) t.vs = to; });
   saveRules();
   refresh(); renderRules(); updateStatus();
 }
@@ -1527,6 +1623,12 @@ document.getElementById('saveBtn').onclick = async e => {
 window.addEventListener('beforeunload', e => { if (undoStack.length !== savedAt){ e.preventDefault(); e.returnValue = ''; } });
 
 wrapEl.addEventListener('change', e => {
+  const cs = e.target.closest('.csel');
+  if (cs){
+    const ch = chartOf(cs.dataset.ctype || cs.dataset.cvs, cs.dataset.ccol); if (!ch) return;
+    if (cs.dataset.ctype) ch.type = cs.value; else if (cs.value) ch.vs = cs.value; else delete ch.vs;
+    saveRules(); render(); return;
+  }
   const fs = e.target.closest('.footsel'); if (!fs) return;
   totals = totals.filter(t => !(t.section === fs.dataset.fsec && t.col === fs.dataset.fcol));
   if (fs.value) totals.push({ section: fs.dataset.fsec, col: fs.dataset.fcol, mode: fs.value });
