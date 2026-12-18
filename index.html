@@ -82,11 +82,28 @@ button:disabled{opacity:.45;cursor:default}
 .cell .mark{font-style:normal;font-size:11px;color:var(--faint);margin-right:2px}
 .row.foot{position:sticky;bottom:0;z-index:4;background:var(--title)}
 .foot .cell{border-top:1px solid var(--line);border-bottom:none;font-weight:600;color:var(--dim)}
-.foot .tot{all:unset;cursor:pointer;color:var(--text);font-variant-numeric:tabular-nums}
-.foot .tot:hover{text-decoration:underline}
-.foot .addtotal{padding:0 6px;height:20px;font-size:11px;color:var(--faint);background:transparent;border:1px dashed transparent}
-.foot .cell:hover .addtotal{border-color:var(--line);color:var(--text)}
-@media (pointer:coarse){ .foot .addtotal{border-color:var(--line)} }
+.foot-cell{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.footsel{appearance:none;-webkit-appearance:none;border:1px solid transparent;background:transparent;color:var(--faint);font:inherit;font-weight:600;text-align:right;padding:0 4px;height:22px;cursor:pointer;font-variant-numeric:tabular-nums;min-width:0}
+.footsel.set{color:var(--text)}
+.footsel:hover,.footsel:focus{border-color:var(--line);background:var(--input)}
+.chartbtn{width:22px;height:22px;padding:0;display:flex;align-items:center;justify-content:center;background:transparent;border:1px solid transparent;color:var(--faint)}
+.chartbtn svg{width:14px;height:14px;fill:currentColor}
+.foot-cell:hover .chartbtn{border-color:var(--line)}
+.chartbtn.on{color:var(--info-ink);background:var(--info-bg);border-color:var(--info-line)}
+@media (pointer:coarse){ .chartbtn,.footsel{height:28px} .chartbtn{width:28px;border-color:var(--line)} }
+/* charts under a section */
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:12px;padding:12px 14px 4px}
+.chart{margin:0;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:12px 14px}
+.chart figcaption{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+.chart figcaption b{font-size:13px}.chart figcaption span{color:var(--dim);font-size:12px}
+.chartx{margin-left:auto;padding:0 6px;height:20px;font-size:11px;background:transparent;border-color:transparent;color:var(--faint)}
+.chartx:hover{border-color:var(--line);color:var(--text)}
+.cbar{all:unset;display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:3px 4px;border-radius:4px;cursor:pointer;font-size:12px}
+.cbar:hover,.cbar:focus-visible{background:var(--row-hover);outline:none}
+.bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.bt{height:12px;background:var(--row-line);border-radius:0 4px 4px 0;overflow:hidden}
+.bf{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
+.bv{color:var(--dim);font-variant-numeric:tabular-nums;text-align:right;min-width:3.5em}
 .pop .fold{display:flex;align-items:center;gap:8px;margin-bottom:10px;color:var(--dim)}
 .addcol{width:100%;margin:4px 0 2px;font-size:12px}
 @media (pointer:coarse), (max-width:700px){
@@ -237,7 +254,7 @@ Or drop a .json file anywhere on the page. Nothing leaves your browser."></texta
       <p class="hint" id="sideMsg" aria-live="polite"></p>
       <details class="help">
         <summary>How to use</summary>
-        <p class="hint">Each section has a Total row at the bottom. Tap Σ under a number column, or use Total in its popover, to show its sum, average, max or min. Folder rows show the same for the rows inside them.</p>
+        <p class="hint">Each section has a Total row at the bottom. The dropdown under a number column lists its sum, average, max and min; pick one to show it. Folder rows show the same for the rows inside them. The bar button next to it charts the column under the section.</p>
         <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. Rules with Warn checked add a count badge to the row and every folder above it.</p>
         <p class="hint">The Lens button switches between this table and the raw JSON underneath it, opening at the same spot in the file.</p>
         <p class="hint">Click a column header to sort that section. Sorting is view only: the file keeps its order, and each row shows its file position while sorted. Double-click a header to rename that field in every row of the section.</p>
@@ -320,9 +337,12 @@ let totals = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens
 const DEFAULT_REFS = [{ section:'$.items', col:'type', target:'$.itemTypes' }, { section:'$.worlds', col:'boss', target:'$.characters' }];
 let refs = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-refs-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_REFS.map(t => ({...t})); })();
 const refOf = (sec, col) => { const t = refs.find(x => x.section === sec && x.col === col); return t ? t.target : null; };
+const DEFAULT_CHARTS = [{ section:'$.characters', col:'hp' }, { section:'$.worlds', col:'goldReward' }];
+let charts = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-charts-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_CHARTS.map(t => ({...t})); })();
+const chartOn = (sec, col) => charts.some(x => x.section === sec && x.col === col);
 const totalOf = (sec, col) => { const t = totals.find(x => x.section === sec && x.col === col); return t ? t.mode : null; };
 function saveRules(){
-  try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); localStorage.setItem('json-lens-refs-v1', JSON.stringify(refs)); } catch(e){}
+  try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); localStorage.setItem('json-lens-refs-v1', JSON.stringify(refs)); localStorage.setItem('json-lens-charts-v1', JSON.stringify(charts)); } catch(e){}
 }
 const rulesOf = (sec, col) => rules.filter(r => r.section === sec && r.col === col);
 // "*" as a column means every column in the section; "*" as a section means every section in the file
@@ -562,25 +582,51 @@ function sectionHtml(s){
     return '<div class="group" role="rowgroup">' + row + sortedChildren(nd, sort).map(c => walk(c, depth + 1)).join('') + '</div>';
   };
   html += sortedChildren(node, sort).map(c => walk(c, 0)).join('');
-  return html + footHtml(s) + '</div></div>';
+  return html + footHtml(s) + '</div>' + chartsHtml(s) + '</div>';
 }
 // section title 40px + column headers 30px, then 28px per folder level
 const TOUCH = matchMedia('(pointer:coarse), (max-width:700px)').matches;
 const STICK_TOP = TOUCH ? 76 : 70, ROW_H = 28;
 // The footer row: pinned to the bottom while its section is on screen, like the header at the top.
+// The footer row: pinned to the bottom while its section is on screen, like the header at the top.
+// Each number column gets a dropdown listing every total, so you can see them all before picking one.
+function ownValues(s, col){ const out = []; const walk = n => { if (!n.children.length && typeof n.fields[col] === 'number') out.push(n.fields[col]); n.children.forEach(walk); }; s.node.children.forEach(walk); return out; }
 function footHtml(s){
   const sec = s.node.jpath;
   // nothing to total in a section with no number columns, like a plain list of names
   if (!s.cols.some(c => columnTypes[c] === 'number')) return '';
-  const own = col => { const out = []; const walk = n => { if (!n.children.length && typeof n.fields[col] === 'number') out.push(n.fields[col]); n.children.forEach(walk); }; s.node.children.forEach(walk); return out; };
   const cells = s.cols.map(c => {
-    const mode = totalOf(sec, c), num = columnTypes[c] === 'number';
-    if (!num) return '<div class="cell" role="cell"></div>';
-    if (!mode) return `<div class="cell num set" role="cell"><button class="addtotal" data-rules="${esc(sec)}" data-rcol="${esc(c)}" aria-label="Add a total for ${esc(prettyName(c))}" title="Add a total">Σ</button></div>`;
-    const v = summarize(own(c), mode);
-    return `<div class="cell num" role="cell" title="${TOTAL_MODES[mode]} of ${esc(prettyName(c))}"><button class="tot" data-rules="${esc(sec)}" data-rcol="${esc(c)}" aria-label="${TOTAL_MODES[mode]} of ${esc(prettyName(c))}, change">${v === undefined ? '' : `<span class="mark">${TOTAL_MARK[mode]}</span> ${esc(fmtCell(v, c))}`}</button></div>`;
+    if (columnTypes[c] !== 'number') return '<div class="cell" role="cell"></div>';
+    const mode = totalOf(sec, c), vals = ownValues(s, c);
+    const opt = (k, label) => `<option value="${k}"${(mode || '') === k ? ' selected' : ''}>${label}</option>`;
+    const opts = opt('', 'none') + Object.keys(TOTAL_MODES).map(k => { const v = summarize(vals, k); return opt(k, `${TOTAL_MARK[k]} ${v === undefined ? '' : esc(fmtCell(v, c))}`); }).join('');
+    const charted = chartOn(sec, c);
+    return `<div class="cell num foot-cell" role="cell">
+      <button class="chartbtn${charted ? ' on' : ''}" data-chart="${esc(sec)}" data-ccol="${esc(c)}" aria-pressed="${charted}" aria-label="Chart ${esc(prettyName(c))}" title="Chart this column below the section"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="8" width="3" height="6" rx="1"/><rect x="6.5" y="4" width="3" height="10" rx="1"/><rect x="11" y="6" width="3" height="8" rx="1"/></svg></button>
+      <select class="footsel${mode ? ' set' : ''}" data-fsec="${esc(sec)}" data-fcol="${esc(c)}" aria-label="Total for ${esc(prettyName(c))}">${opts}</select></div>`;
   }).join('');
   return `<div class="row foot" role="row"><div class="cell handle" role="cell"></div><div class="cell" role="cell">Total</div>${cells}</div>`;
+}
+// Charts under a section: one bar per top-level row, in the table's current order.
+function chartsHtml(s){
+  const sec = s.node.jpath, cols = s.cols.filter(c => chartOn(sec, c) && columnTypes[c] === 'number');
+  if (!cols.length) return '';
+  const sort = sorts[s.node.path];
+  const rows = sortedChildren(s.node, sort).filter(n => n.visible !== false);
+  return '<div class="charts">' + cols.map(c => {
+    const pts = rows.map(n => ({ n, v: n.vals[c] && typeof n.vals[c].v === 'number' ? n.vals[c].v : undefined })).filter(p => p.v !== undefined);
+    const shown = pts.slice(0, 40), max = Math.max(0, ...shown.map(p => p.v));
+    const mode = totalOf(sec, c);
+    const note = s.node.children.some(n => n.children.length) && mode ? ` · folders show ${TOTAL_MODES[mode].toLowerCase()}` : '';
+    return `<figure class="chart"><figcaption><b>${esc(prettyName(c))}</b><span>${shown.length} row${shown.length === 1 ? '' : 's'}${note}${pts.length > shown.length ? ` · first 40 of ${pts.length}` : ''}</span>
+      <button class="chartx" data-chart="${esc(sec)}" data-ccol="${esc(c)}" aria-label="Hide ${esc(prettyName(c))} chart">✕</button></figcaption>
+      ${shown.length ? shown.map(p => {
+        const w = max > 0 ? Math.max(0, p.v) / max * 100 : 0;
+        const color = p.n.colors && p.n.colors[c] ? `var(--${p.n.colors[c]})` : 'var(--accent)';
+        return `<button class="cbar" data-jump="${esc(p.n.path)}" title="${esc(p.n.label)}: ${esc(fmtCell(p.v, c))}"><span class="bl">${esc(p.n.label)}</span><span class="bt"><span class="bf" style="width:${w}%;background:${color}"></span></span><span class="bv">${esc(fmtCell(p.v, c))}</span></button>`;
+      }).join('') : `<p class="hint">No values${s.node.children.some(n => n.children.length) && !mode ? '. Set a total so folder rows have a value to chart.' : '.'}</p>`}
+    </figure>`;
+  }).join('') + '</div>';
 }
 function rowHtml(node, depth, cols, sorted, odd, open){
   const hasKids = node.children.length > 0;
@@ -908,6 +954,9 @@ document.getElementById('ruleFile').onchange = e => {
     let rf = [];
     try { const j = JSON.parse(fr.result); if (j && Array.isArray(j.references)) rf = j.references.filter(t => t && typeof t.col === 'string' && typeof t.section === 'string' && typeof t.target === 'string'); } catch(e){}
     refs = rf;
+    let ch = [];
+    try { const j = JSON.parse(fr.result); if (j && Array.isArray(j.charts)) ch = j.charts.filter(t => t && typeof t.col === 'string' && typeof t.section === 'string'); } catch(e){}
+    charts = ch;
     saveRules(); refresh(); renderRules();
     document.getElementById('sideMsg').textContent = `Loaded ${next.length} rule${next.length === 1 ? '' : 's'} from ${f.name}.`;
   };
@@ -949,9 +998,9 @@ document.getElementById('ruleSummary').addEventListener('click', e => {
   openRules(b.dataset.ssec, b.dataset.scol, b);
 });
 document.getElementById('fileRules').onclick = e => openRules('*', '*', e.currentTarget);
-document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); saveRules(); refresh(); renderRules(); document.getElementById('sideMsg').textContent = 'Rules reset to the defaults.'; };
+document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); charts = DEFAULT_CHARTS.map(t => ({...t})); saveRules(); refresh(); renderRules(); document.getElementById('sideMsg').textContent = 'Rules reset to the defaults.'; };
 document.getElementById('loadAllRules').onclick = () => document.getElementById('ruleFile').click();
-const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals, references: refs }, null, 2) + '\n';
+const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals, references: refs, charts }, null, 2) + '\n';
 document.getElementById('saveAllRules').onclick = async () => {
   const base = (currentName || 'data').replace(/\.json$/i, '');
   const ok = await saveFile(base + '.tunebook.json', allRulesText());
@@ -962,6 +1011,13 @@ document.getElementById('saveAllRules').onclick = async () => {
 document.getElementById('tableWrap').addEventListener('click', e => {
   const reset = e.target.closest('[data-reset]');
   if (reset){ delete sorts[reset.dataset.reset]; render(); return; }
+  const cb = e.target.closest('[data-chart]');
+  if (cb){
+    const sec = cb.dataset.chart, col = cb.dataset.ccol;
+    if (chartOn(sec, col)) charts = charts.filter(x => !(x.section === sec && x.col === col)); else charts.push({ section: sec, col });
+    saveRules(); renderRules(); render(); return;
+  }
+  if (e.target.closest('.footsel')) return;
   const rb0 = e.target.closest('[data-rules]');
   if (rb0){ e.stopPropagation(); openRules(rb0.dataset.rules, rb0.dataset.rcol, rb0); return; }
   const sec = e.target.closest('.sectitle');
@@ -1281,6 +1337,7 @@ function renameKey(secPath, from, to){
   rules.forEach(r => { if (r.section === sec.jpath && r.col === from) r.col = to; });
   totals.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; });
   refs.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; });
+  charts.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; });
   saveRules();
   refresh(); renderRules(); updateStatus();
 }
@@ -1468,6 +1525,13 @@ document.getElementById('saveBtn').onclick = async e => {
   else { btn.textContent = 'Not saved'; setTimeout(() => { btn.textContent = 'Download JSON'; }, 1500); }
 };
 window.addEventListener('beforeunload', e => { if (undoStack.length !== savedAt){ e.preventDefault(); e.returnValue = ''; } });
+
+wrapEl.addEventListener('change', e => {
+  const fs = e.target.closest('.footsel'); if (!fs) return;
+  totals = totals.filter(t => !(t.section === fs.dataset.fsec && t.col === fs.dataset.fcol));
+  if (fs.value) totals.push({ section: fs.dataset.fsec, col: fs.dataset.fcol, mode: fs.value });
+  saveRules(); refresh(); renderRules();
+});
 
 // ---------- file open / drop ----------
 const fileInput = document.getElementById('fileInput');
