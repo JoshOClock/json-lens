@@ -6,7 +6,9 @@ It's meant for game data and tool exports: hand a JSON file to someone who doesn
 
 ## Use it
 
-Open `index.html` in a browser. Drop a `.json` file on the page, or click **Open JSON**. Click **Load sample** to see some game data (characters including bosses, worlds with levels, items).
+Live at **https://json-lens-app.pages.dev** (Cloudflare Pages, redeployed on every push to `main`). Or open `index.html` in a browser.
+
+The start page has a box to paste JSON into. When it's valid, press **Lens** (or Ctrl+Enter) and the raw JSON morphs into the table. You can also drop a `.json` file anywhere on the page or click **Open a file**. **Try sample game data** fills the box with characters (including bosses), worlds with levels, and items. **New** in the top bar goes back to the start page.
 
 No build step and no dependencies. It's one HTML file.
 
