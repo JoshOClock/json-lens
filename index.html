@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>json-lens</title>
-<meta name="claude:search" content="A JSON viewer and editor that shows any JSON file as expandable tables, with a Lens button that animates between the table and the raw JSON, one per section, each with its own pinned column headers you can click to sort, spreadsheet-style cell editing with undo, and highlight rules. Drop a JSON file or load a sample of game data with heroes, worlds and items. Similar to a file explorer crossed with Excel conditional formatting.">
+<meta name="claude:search" content="A JSON viewer and editor that shows any JSON file as expandable tables, with a Lens button that switches between the table and the raw JSON, one per section, each with its own pinned column headers you can click to sort, spreadsheet-style cell editing with undo, and highlight rules. Drop a JSON file or load a sample of game data with heroes, worlds and items. Similar to a file explorer crossed with Excel conditional formatting.">
 <style>
 :root{
   --bg:#1e1f22;--panel:#26272b;--title:#2f3136;--row:#2b2c30;--row2:#28292d;--line:#3a3b40;
@@ -33,13 +33,9 @@ button:disabled{opacity:.45;cursor:default}
 .tablewrap,.jsonview{position:absolute;inset:0;overflow:auto;padding-bottom:40px;transition:opacity .18s}
 .jsonview{margin:0;padding:16px 20px 60px;font:13px/22px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#c9cbd1;background:#1a1b1e;white-space:pre;tab-size:2}
 .views.raw .tablewrap,.views:not(.raw) .jsonview{opacity:0;pointer-events:none;visibility:hidden}
-.views.flying .tablewrap,.views.flying .jsonview{opacity:0;visibility:visible}
 .jk{color:#9ec1ff}.j-s{color:#b5e39a}.j-n{color:#f8c27a}.j-b{color:#d8a6f5}.j-null{color:#8a8f98}
 .jsonview .jv.edited{text-decoration:underline 2px var(--orange);text-underline-offset:3px}
 .jsonview .c-red,.jsonview .c-orange,.jsonview .c-yellow,.jsonview .c-purple,.jsonview .c-blue,.jsonview .c-gray,.jsonview .c-green{font-weight:600}
-.flylayer{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
-.fly{position:absolute;white-space:nowrap;line-height:20px;will-change:transform}
-.fly.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .lens{display:flex;align-items:center;gap:6px;font-weight:600}
 .lens[aria-pressed=true]{background:#22314f;border-color:#34508a;color:#cfe0ff}
 .lens svg{width:16px;height:16px}
@@ -184,7 +180,7 @@ button:disabled{opacity:.45;cursor:default}
       <h2>Highlight rules</h2>
       <div id="rules"></div>
       <button id="addRule">+ Add rule</button>
-      <p class="hint">The Lens button switches between this table and the raw JSON underneath it, and animates each value to its place in the other view.</p>
+      <p class="hint">The Lens button switches between this table and the raw JSON underneath it, opening at the same spot in the file.</p>
       <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. A rule applies in every section that has that column. Rules with Warn checked add a count badge to the row and every folder above it.</p>
       <p class="hint">Click a column header to sort that section. Sorting is view only: the file keeps its order, and each row shows its file position while sorted.</p>
       <p class="hint">A value that matches the name of a row in another section becomes a link (↗). The row it points to shows ↩ with how many places use it. Double-click a column header to rename that field in every row of the section.</p>
@@ -618,7 +614,7 @@ document.getElementById('search').addEventListener('input', e => { query = e.tar
 document.getElementById('totals').addEventListener('change', e => { totalsMode = e.target.value; refresh(); });
 
 // ---------- Lens: table <-> raw JSON ----------
-let lensOn = true, flying = false;
+let lensOn = true;
 const viewsEl = document.getElementById('views'), jsonEl = document.getElementById('jsonView'), lensBtn = document.getElementById('lensBtn');
 function jsonHtml(v, ind){
   const pad = '  '.repeat(ind + 1), end = '  '.repeat(ind);
@@ -659,21 +655,9 @@ function topObjPath(){
   return null;
 }
 function setLens(on){
-  if (flying || !root || on === lensOn) return;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!root || on === lensOn) return;
   if (editing) finishEdit(true);
-  // what's on screen now, before the switch
-  const fromEl = on ? jsonEl : wrapEl, toEl = on ? wrapEl : jsonEl;
-  const fromBox = fromEl.getBoundingClientRect();
-  const textOf = (el, ref) => {
-    if (on) return el.textContent;
-    if (ref.endsWith('|__label')){ const n = byPath.get(ref.slice(0, -8)); if (n) return n.label; }
-    return el.innerText.replace(/↗/g, '').replace(/\s+/g, ' ').trim();
-  };
-  const grab = (sel, keyAttr) => { const m = new Map(); fromEl.querySelectorAll(sel).forEach(el => { const r = el.getBoundingClientRect(); const k = el.dataset[keyAttr]; if (inView(r, fromBox) && !m.has(k)) m.set(k, { el, r, text: textOf(el, k), cls: [...el.classList].filter(c => c.startsWith('c-') || c.startsWith('j-')).join(' ') }); }); return m; };
-  // column headers and keys, captured the same way
-  const heads = on ? [] : [...wrapEl.querySelectorAll('[data-sort]')].map(h => ({ h, r: h.getBoundingClientRect(), text: h.textContent.replace(/[▲▼]/g, '').trim() }));
-  const fromVals = grab('[data-ref]', 'ref');
+  const toEl = on ? wrapEl : jsonEl;
   const anchor = on ? topObjPath() : topRowPath();
   // draw the other view and line it up with the same rows
   if (on) render(); else renderJson();
@@ -684,58 +668,6 @@ function setLens(on){
     const target = on ? wrapEl.querySelector(`.row[data-path="${CSS.escape(anchor)}"]`) : jsonEl.querySelector(`[data-obj="${CSS.escape(anchor)}"]`);
     if (target) toEl.scrollTop += target.getBoundingClientRect().top - toEl.getBoundingClientRect().top - (on ? 70 : 16);
   }
-  if (reduce) return;
-  const toBox = toEl.getBoundingClientRect();
-  const pairs = [];
-  fromVals.forEach(({ r, text, cls }, ref) => {
-    const dest = toEl.querySelector(`[data-ref="${CSS.escape(ref)}"]`); if (!dest) return;
-    const r2 = dest.getBoundingClientRect(); if (!inView(r2, toBox)) return;
-    pairs.push({ text, cls, from: r, to: r2 });
-  });
-  // column names fly to their keys in the JSON, and keys fly back up to their column headers
-  if (!on){
-    jsonEl.querySelectorAll('[data-kref]').forEach(k => {
-      const r2 = k.getBoundingClientRect(); if (!inView(r2, toBox)) return;
-      const [id, col] = [k.dataset.kref.slice(0, k.dataset.kref.lastIndexOf('|')), k.dataset.kref.slice(k.dataset.kref.lastIndexOf('|') + 1)];
-      const n = byPath.get(id), sec = n && sectionOf(n);
-      const hd = sec && heads.find(x => x.h.dataset.sort === sec.path && x.h.dataset.col === col);
-      if (!hd || !inView(hd.r, fromBox)) return;
-      pairs.push({ text: hd.text, cls: '', from: hd.r, to: r2, key: true });
-    });
-  } else {
-    const seen = new Set();
-    jsonEl.querySelectorAll('[data-kref]').forEach(k => {
-      const r = k.getBoundingClientRect(); if (!inView(r, fromBox)) return;
-      const ref = k.dataset.kref, id = ref.slice(0, ref.lastIndexOf('|')), col = ref.slice(ref.lastIndexOf('|') + 1);
-      const n = byPath.get(id), sec = n && sectionOf(n);
-      const h = sec && wrapEl.querySelector(`[data-sort="${CSS.escape(sec.path)}"][data-col="${CSS.escape(col)}"]`);
-      if (!h || seen.has(sec.path + col)) return; seen.add(sec.path + col);
-      const r2 = h.getBoundingClientRect(); if (!inView(r2, toBox)) return;
-      pairs.push({ text: k.textContent, cls: '', from: r, to: r2, key: true });
-    });
-  }
-  if (!pairs.length) return;
-  flying = true; viewsEl.classList.add('flying');
-  const layer = document.createElement('div'); layer.className = 'flylayer'; document.body.appendChild(layer);
-  const top = Math.min(...pairs.map(p => p.from.top));
-  const anims = pairs.slice(0, 600).map(p => {
-    const d = document.createElement('div');
-    d.className = 'fly ' + (on ? 'mono ' : '') + p.cls;
-    if (p.key) d.style.color = on ? '#9ec1ff' : '#9a9ba1';
-    d.textContent = p.text;
-    d.style.left = p.from.left + 'px'; d.style.top = (p.from.top + (p.from.height - 20) / 2) + 'px';
-    layer.appendChild(d);
-    const dx = p.to.left - p.from.left, dy = (p.to.top + (p.to.height - 20) / 2) - (p.from.top + (p.from.height - 20) / 2);
-    // a wave from the top of the view down
-    const delay = Math.min(260, (p.from.top - top) * 0.35);
-    return d.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${dx}px,${dy}px)`, opacity: 1 }],
-      { duration: 620, delay, easing: 'cubic-bezier(.25,.8,.25,1)', fill: 'both' }).finished;
-  });
-  Promise.all(anims).then(() => {
-    viewsEl.classList.remove('flying');
-    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished.then(() => layer.remove());
-    flying = false;
-  });
 }
 lensBtn.onclick = () => setLens(!lensOn);
 
@@ -1156,12 +1088,7 @@ document.getElementById('splashSample').onclick = () => {
 };
 document.getElementById('splashOpen').onclick = () => fileInput.click();
 splashLens.onclick = () => { if (pasted !== null) lensIn(pasted, 'pasted.json'); };
-// open the data showing as raw JSON, then morph it into the table
-function lensIn(data, name){
-  splash.hidden = true;
-  load(data, name, true);
-  requestAnimationFrame(() => requestAnimationFrame(() => setLens(true)));
-}
+function lensIn(data, name){ load(data, name); }
 function showSplash(){
   splash.hidden = false; pasteBox.focus();
 }
