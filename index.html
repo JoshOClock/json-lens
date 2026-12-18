@@ -56,7 +56,7 @@ button:disabled{opacity:.45;cursor:default}
 .sectitle{position:sticky;top:0;z-index:6;height:40px;overflow:hidden;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--title);border-top:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
 .sectitle h2{margin:0;font-size:14px;font-weight:600}
 .sectitle .count{color:var(--dim)}
-.sectitle .tog{width:14px;color:var(--dim)}
+.sectitle .tog{color:var(--dim)}
 .sortnote{margin-left:auto;white-space:nowrap;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--info-ink);background:var(--info-bg);border:1px solid var(--info-line);border-radius:6px;padding:2px 4px 2px 10px}
 .sortnote button{padding:2px 8px;font-size:12px;background:var(--info-bg2);border-color:var(--info-line)}
 /* rows are nested grids that share the section's columns (subgrid). Each open folder wraps its
@@ -159,7 +159,10 @@ button:disabled{opacity:.45;cursor:default}
 .dragging .row.drop-no,.dragging .sectitle.drop-no{opacity:.35}
 .dragging .row.drop-ok .cell:first-child{box-shadow:inset 3px 0 0 var(--info-line)}
 .row.drop-into,.group.drop-into,.sectitle.drop-into{outline:2px dashed var(--accent);outline-offset:-2px}
-.tog{width:16px;color:var(--dim);cursor:pointer;text-align:center;flex:none}
+.tog{width:22px;height:22px;margin-left:-3px;display:inline-flex;align-items:center;justify-content:center;color:var(--dim);cursor:pointer;flex:none;border-radius:4px}
+.tog svg{width:16px;height:16px;transition:transform .12s}.tog.open svg{transform:rotate(90deg)}
+.tog:hover{color:var(--text);background:var(--row-hover)}
+@media (pointer:coarse){ .tog{width:28px;height:28px}.tog svg{width:18px;height:18px} }
 .icon{flex:none;width:14px;height:14px}
 .warn{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--warn-badge);color:var(--orange);font-size:11px;font-weight:600;text-align:center;flex:none}
 .c-red{color:var(--red)}.c-orange{color:var(--orange)}.c-yellow{color:var(--yellow)}.c-green{color:var(--green)}.c-blue{color:var(--blue)}.c-purple{color:var(--purple)}.c-gray{color:var(--gray)}
@@ -598,7 +601,7 @@ function sectionHtml(s){
   const note = sort.col
     ? `<span class="sortnote">Sorted by ${esc(colName(sort.col))}, ${sort.dir > 0 ? 'low to high' : 'high to low'}. File order unchanged.<button data-reset="${esc(node.path)}">Back to file order</button></span>`
     : '';
-  let html = `<div class="section"><div class="sectitle" data-sec="${esc(node.path)}" data-jpath="${esc(node.jpath)}"><span class="tog">${closed ? '▸' : '▾'}</span><h2>${esc(node.label)}</h2><span class="count">${node.children.length}</span>${warn}${secRulesBtn(node.jpath)}${note}</div>`;
+  let html = `<div class="section"><div class="sectitle" data-sec="${esc(node.path)}" data-jpath="${esc(node.jpath)}"><span class="tog${closed ? '' : ' open'}">${CHEV}</span><h2>${esc(node.label)}</h2><span class="count">${node.children.length}</span>${warn}${secRulesBtn(node.jpath)}${note}</div>`;
   if (closed) return html + '</div>';
   const head = c => {
     const on = sort.col === c;
@@ -754,6 +757,7 @@ function chartsHtml(s){
     </figure>`;
   }).join('') + '</div>';
 }
+const CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function rowHtml(node, depth, cols, sorted, odd, open){
   const hasKids = node.children.length > 0;
   const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s)">${node.warn}</span>` : '';
@@ -769,7 +773,7 @@ function rowHtml(node, depth, cols, sorted, odd, open){
     ? `<div role="cell" class="cell handle"><span class="grip" data-drag="${esc(node.path)}" title="Drag to move. Alt+Up/Down moves it within its list." aria-label="Move ${esc(node.label)}">⠿</span></div>`
     : '<div role="cell" class="cell handle"></div>';
   let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" data-jpath="${esc(node.jpath)}" title="${esc(node.jpath)}">${grip}<div class="cell${mark('__label')}" role="cell" data-col="__label"${node.labKey ? ` data-ref="${esc(node.path)}|__label"` : ''}><div class="name" style="padding-left:${depth * 18}px">`
-    + `${pos}<span class="tog" data-tog="1">${hasKids ? (open ? '▾' : '▸') : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}</div></div>`;
+    + `${pos}<span class="tog${open ? ' open' : ''}" data-tog="1">${hasKids ? CHEV : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}</div></div>`;
   for (const c of cols){
     const cell = node.vals[c];
     const k = ['cell'];
