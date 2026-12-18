@@ -21,8 +21,8 @@ No build step and no dependencies. It's one HTML file.
 - **Readable headers.** Field names like `goldReward` show as "Gold reward".
 - **Folder values.** Off by default. Switch to Sum, Average or Max to fill folder rows from their children, shown in italics.
 - **Highlight rules, per column and per section.** Click ◧ on a column header to set that column's rules in that section: a condition (`>`, `>=`, `<`, `<=`, `=`, `!=`, `contains`, `is empty`), a value and a color. Values like `10MB` work for size columns. The ◧ on a section title sets rules for every column in that section, and **Rules for every section** in the side panel covers the whole file. A column's own rules are checked first, then the section's, then the file's, and the first match colors the cell. A section-wide "is empty" rule only checks fields the row's neighbours have, so a level isn't flagged for missing a world's fields.
-- **Templates.** Each rules popover has a template list that only shows templates that fit the column: warn when empty, outliers (2 standard deviations, worked out from the column's values), top and bottom 25%, file size bands, rarity colors, a color for each value, gray out false. Picking one replaces that column's rules. **Save as template** keeps a column's rules under My templates for use on any column.
-- **Rules files.** In a column's popover, **Load file** replaces its rules with ones from a `{"rules": [...]}` file, and **Copy** or **Download** gives you that file. In the side panel, **Download rules** saves every rule as `<data name>.lens.json` (each rule names its `section` and `col`), and **Load rules file** loads one back. A rule in that file without a `section` applies to every section that has its column.
+- **Templates.** Each rules popover has a template list that only shows templates that fit the column: warn when empty, outliers (2 standard deviations, worked out from the column's values), top and bottom 25%, file size bands, rarity colors, a color for each value, gray out false. Picking one replaces that column's rules.
+- **One rules file.** Every rule, at every level, lives in one list. **Save rules** in the side panel saves it as `<data name>.lens.json` (each rule names its `section` and `col`), and **Load rules** replaces the current rules with a saved file. A rule in the file without a `section` applies to every section that has its column.
 - **Warnings that bubble up.** Rules with **Warn** checked add a count badge to the row and to every parent folder, so you can follow the trail down to the problem.
 - **Sorting.** Click a column header to sort that section, like a spreadsheet. Click again to reverse, and a third time to go back to file order. Sorting never changes the file: a banner on the section says what it's sorted by and has a **Back to file order** button, and each row shows its position in the file (#3) while sorted. Columns keep their widths when you sort. Empty values always sort last.
 - **Editing like a spreadsheet.** Click a cell and start typing, press Enter, or double-click. Arrow keys move, Tab and Enter save and move on, Esc cancels, Delete clears a value (removes the field). Yes/no cells flip on double-click. Numbers stay numbers: typing text into a number column is refused. Folder cells that show totals can't be edited, since the values belong to the rows inside.
@@ -32,7 +32,7 @@ No build step and no dependencies. It's one HTML file.
 - **Change tracking.** Edited cells get an orange corner, and the top bar shows how many changes aren't saved yet. **Undo** or Ctrl+Z steps back one edit. **Download JSON** saves the edited file with 2-space indents, and **Copy JSON** copies it. New fields are added at the end of their object.
 - **Search.** Filters to matching rows and keeps their parent folders visible.
 
-Rules and saved templates are kept in the browser between visits.
+Rules are also kept in the browser between visits.
 
 ## Size columns
 

@@ -139,7 +139,7 @@ button:disabled{opacity:.45;cursor:default}
 .pop-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .pop-row button{padding:4px 9px;font-size:12px}
 .pop .msg{min-height:16px;margin:8px 0 0}
-.pop .savetpl{display:flex;gap:6px;margin-top:8px}.pop .savetpl input{flex:1}
+
 .drop{position:fixed;inset:0;background:rgba(76,141,255,.15);border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;font-size:20px;z-index:9}
 .drop.on{display:flex}
 .empty-state{padding:60px 20px;text-align:center;color:var(--dim)}
@@ -209,13 +209,12 @@ button:disabled{opacity:.45;cursor:default}
     </div>
     <aside class="side">
       <h2>Rules</h2>
-      <p class="hint">Rules live at three levels. Click <span class="rb-demo" aria-hidden="true">◧</span> on a column header for that column, on a section title for every column in the section, or below for the whole file. A column's own rules are checked first, then the section's, then the file's.</p>
+      <p class="hint">Rules live at three levels. Click <span class="rb-demo" aria-hidden="true">◧</span> on a column header for that column, on a section title for every column in the section, or below for the whole file. A column's own rules are checked first, then the section's, then the file's. All of them are kept together and saved as one rules file.</p>
       <button id="fileRules" class="sum-col" style="justify-content:center">◧ Rules for every section</button>
       <div id="ruleSummary"></div>
       <div class="side-actions">
-        <button id="loadAllRules">Load rules file</button>
-        <button id="copyAllRules">Copy all rules</button>
-        <button id="saveAllRules">Download rules</button>
+        <button id="loadAllRules">Load rules</button>
+        <button id="saveAllRules">Save rules</button>
         <button id="resetRules">Reset to defaults</button>
       </div>
       <p class="hint" id="sideMsg" aria-live="polite"></p>
@@ -646,8 +645,6 @@ const TEMPLATES = [
   } },
   { name: 'Gray out false', make: v => v.some(x => typeof x === 'boolean') ? [{ op:'=', val:'false', color:'gray', warn:false }] : null },
 ];
-function myTemplates(){ try { const t = JSON.parse(localStorage.getItem('json-lens-templates')); return Array.isArray(t) ? t : []; } catch(e){ return []; } }
-function saveMyTemplates(t){ try { localStorage.setItem('json-lens-templates', JSON.stringify(t)); } catch(e){} }
 
 // the popover for one column's rules
 let pop = null;   // { el, sec, col, anchor }
@@ -676,7 +673,6 @@ function drawPop(msg){
   const rs = rules.map((r, i) => ({ r, i })).filter(x => x.r.section === sec && x.r.col === col);
   const vals = valuesIn(sec, col);
   const fits = TEMPLATES.map((t, i) => ({ t, i, out: t.make(vals, col) })).filter(x => x.out);
-  const mine = myTemplates();
   el.setAttribute('aria-label', `Rules for ${colLabel(col)} in ${secLabel(sec)}`);
   el.innerHTML = `
     <div class="pop-h"><b>${esc(colLabel(col))}</b><span>in ${esc(secLabel(sec))}</span><button class="x" data-act="close" aria-label="Close">✕</button></div>
@@ -684,7 +680,6 @@ function drawPop(msg){
     <select class="tpl" aria-label="Use a template">
       <option value="">Use a template…</option>
       <optgroup label="Fits this column">${fits.map(x => `<option value="b${x.i}">${esc(x.t.name)}</option>`).join('')}</optgroup>
-      ${mine.length ? `<optgroup label="My templates">${mine.map((t, i) => `<option value="m${i}">${esc(t.name)}</option>`).join('')}</optgroup>` : ''}
     </select>
     ${rs.length ? '' : `<p class="hint" style="margin:0 0 8px">No rules ${col === '*' ? 'here' : 'on this column'} yet.</p>`}
     ${rs.map(({ r, i }) => `
@@ -694,14 +689,7 @@ function drawPop(msg){
         <select data-k="color" aria-label="Color" class="c-${r.color}">${COLORS.map(c => `<option class="c-${c}"${c === r.color ? ' selected' : ''}>${c}</option>`).join('')}</select>
         <div class="full"><label><input type="checkbox" data-k="warn"${r.warn ? ' checked' : ''}> Warn</label><button class="del" data-act="del" data-i="${i}" aria-label="Delete rule">Delete</button></div>
       </div>`).join('')}
-    <div class="pop-row">
-      <button data-act="add">+ Add rule</button>
-      <button data-act="load">Load file</button>
-      <button data-act="copy"${rs.length ? '' : ' disabled'}>Copy</button>
-      <button data-act="save"${rs.length ? '' : ' disabled'}>Download</button>
-      <button data-act="tpl"${rs.length ? '' : ' disabled'}>Save as template</button>
-    </div>
-    ${mine.length ? `<details class="help"><summary>My templates</summary>${mine.map((t, i) => `<div class="pop-row" style="align-items:center"><span style="flex:1">${esc(t.name)} <span class="hint">(${t.rules.length})</span></span><button data-act="deltpl" data-t="${i}">Delete</button></div>`).join('')}</details>` : ''}
+    <div class="pop-row"><button data-act="add">+ Add rule</button></div>
     <p class="hint msg" aria-live="polite">${msg ? esc(msg) : ''}</p>`;
 }
 function rulesChanged(msg){ saveRules(); refresh(); renderRules(); drawPop(msg); placePop(); }
@@ -715,8 +703,8 @@ document.addEventListener('input', e => {
   if (e.target.classList.contains('tpl')){
     const v = e.target.value; if (!v) return;
     const vals = valuesIn(pop.sec, pop.col);
-    const t = v[0] === 'b' ? TEMPLATES[+v.slice(1)] : myTemplates()[+v.slice(1)];
-    const list = v[0] === 'b' ? t.make(vals, pop.col) : t.rules;
+    const t = TEMPLATES[+v.slice(1)];
+    const list = t.make(vals, pop.col);
     const had = rulesOf(pop.sec, pop.col).length;
     replaceColumnRules(pop.sec, pop.col, list);
     rulesChanged(`Used "${t.name}"${had ? `, replacing ${had} rule${had === 1 ? '' : 's'}` : ''}.`);
@@ -729,8 +717,7 @@ document.addEventListener('input', e => {
   if (k === 'op') box.querySelector('[data-k=val]').disabled = r.op === 'is empty';
   saveRules(); refresh(); renderRules();
 });
-let ruleFileTarget = null;   // null: whole file, otherwise { sec, col }
-document.addEventListener('click', async e => {
+document.addEventListener('click', e => {
   if (!pop) return;
   if (!pop.el.contains(e.target)){
     // clicks on the side summary and header buttons open their own popover
@@ -748,33 +735,10 @@ document.addEventListener('click', async e => {
     const inputs = pop.el.querySelectorAll('.prule [data-k=val]'); if (inputs.length) inputs[inputs.length - 1].focus();
   }
   else if (act === 'del'){ rules.splice(+b.dataset.i, 1); rulesChanged(); }
-  else if (act === 'load'){ ruleFileTarget = { sec, col }; document.getElementById('ruleFile').click(); }
-  else if (act === 'copy'){
-    const text = JSON.stringify({ rules: rulesOf(sec, col).map(cleanRule) }, null, 2);
-    try { await navigator.clipboard.writeText(text); drawPop('Copied. Paste it into a .json file to load it on another column.'); } catch (err){ drawPop('Copy failed.'); }
-  }
-  else if (act === 'save'){
-    const ok = await saveFile(`${col === '*' ? (sec === '*' ? 'all' : secLabel(sec).toLowerCase()) : col}.rules.json`, JSON.stringify({ rules: rulesOf(sec, col).map(cleanRule) }, null, 2) + '\n');
-    drawPop(ok ? 'Saved.' : 'Not saved.');
-  }
-  else if (act === 'tpl'){
-    if (pop.el.querySelector('.savetpl')) return;
-    const row = document.createElement('div'); row.className = 'savetpl';
-    row.innerHTML = `<input type="text" aria-label="Template name" value="${esc(colLabel(col))} rules"><button data-act="tplok" class="primary">Save</button>`;
-    b.closest('.pop-row').after(row); row.querySelector('input').select(); row.querySelector('input').focus();
-  }
-  else if (act === 'tplok'){
-    const name = pop.el.querySelector('.savetpl input').value.trim(); if (!name) return;
-    const t = myTemplates().filter(x => x.name !== name);
-    t.push({ name, rules: rulesOf(sec, col).map(cleanRule) }); saveMyTemplates(t);
-    drawPop(`Saved "${name}". It's under My templates on every column.`);
-  }
-  else if (act === 'deltpl'){ const t = myTemplates(); const [gone] = t.splice(+b.dataset.t, 1); saveMyTemplates(t); drawPop(`Deleted "${gone.name}".`); }
 });
 document.addEventListener('keydown', e => {
   if (!pop) return;
   if (e.key === 'Escape'){ e.preventDefault(); closeRules(); return; }
-  if (e.key === 'Enter' && e.target.closest && e.target.closest('.savetpl')){ e.preventDefault(); pop.el.querySelector('[data-act=tplok]').click(); }
 });
 window.addEventListener('resize', placePop);
 // follow the header while the table scrolls; the header row is pinned, so it usually stays put
@@ -789,32 +753,23 @@ function readRulesFile(text){
 }
 document.getElementById('ruleFile').onchange = e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  const target = ruleFileTarget; ruleFileTarget = null;
   const fr = new FileReader();
   fr.onload = () => {
     let list;
     try { list = readRulesFile(fr.result); }
-    catch (err){ const m = 'Could not read ' + f.name + ': ' + err.message; if (target && pop) drawPop(m); else document.getElementById('sideMsg').textContent = m; return; }
-    if (target){
-      replaceColumnRules(target.sec, target.col, list);
-      if (!pop) openRules(target.sec, target.col);
-      rulesChanged(`Loaded ${list.length} rule${list.length === 1 ? '' : 's'} from ${f.name}.`);
-      return;
-    }
+    catch (err){ document.getElementById('sideMsg').textContent = 'Could not read ' + f.name + ': ' + err.message; return; }
     // whole-file rules name their column, and usually their section; no section means every section with that column
-    let added = 0;
-    const touched = new Set();
+    // the file holds every rule, so it replaces what's here. A rule without a section applies
+    // to every section that has its column.
+    const next = [];
     for (const r of list){
       if (typeof r.col !== 'string') continue;
       const secs = r.section ? [r.section] : r.col === '*' ? ['*'] : sections.filter(s => s.cols.includes(r.col)).map(s => s.node.jpath);
-      for (const sec of secs){
-        const key = sec + '|' + r.col;
-        if (!touched.has(key)){ rules = rules.filter(x => !(x.section === sec && x.col === r.col)); touched.add(key); }
-        rules.push({ section: sec, col: r.col, ...cleanRule(r) }); added++;
-      }
+      for (const sec of secs) next.push({ section: sec, col: r.col, ...cleanRule(r) });
     }
+    rules = next; closeRules();
     saveRules(); refresh(); renderRules();
-    document.getElementById('sideMsg').textContent = `Loaded ${added} rule${added === 1 ? '' : 's'} on ${touched.size} column${touched.size === 1 ? '' : 's'} from ${f.name}.`;
+    document.getElementById('sideMsg').textContent = `Loaded ${next.length} rule${next.length === 1 ? '' : 's'} from ${f.name}.`;
   };
   fr.readAsText(f);
 };
@@ -845,12 +800,8 @@ document.getElementById('ruleSummary').addEventListener('click', e => {
 });
 document.getElementById('fileRules').onclick = e => openRules('*', '*', e.currentTarget);
 document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); saveRules(); refresh(); renderRules(); document.getElementById('sideMsg').textContent = 'Rules reset to the defaults.'; };
-document.getElementById('loadAllRules').onclick = () => { ruleFileTarget = null; document.getElementById('ruleFile').click(); };
+document.getElementById('loadAllRules').onclick = () => document.getElementById('ruleFile').click();
 const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })) }, null, 2) + '\n';
-document.getElementById('copyAllRules').onclick = async () => {
-  try { await navigator.clipboard.writeText(allRulesText()); document.getElementById('sideMsg').textContent = 'Copied all rules.'; }
-  catch (err){ document.getElementById('sideMsg').textContent = 'Copy failed.'; }
-};
 document.getElementById('saveAllRules').onclick = async () => {
   const base = (currentName || 'data').replace(/\.json$/i, '');
   const ok = await saveFile(base + '.lens.json', allRulesText());
