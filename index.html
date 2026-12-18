@@ -551,7 +551,7 @@ function sectionHtml(s){
     return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span>${rb}</div>`;
   };
   const n = s.cols.length + 1;
-  html += `<div class="grid" role="table" style="grid-template-columns:32px repeat(${n - 1}, max-content) minmax(max-content, 1fr)">`;
+  html += `<div class="grid" role="table" style="grid-template-columns:32px ${n > 1 ? `repeat(${n - 1}, max-content) ` : ''}minmax(max-content, 1fr)">`;
   html += '<div class="row head" role="row"><div class="cell handle" role="columnheader" aria-label="Move"></div>' + head('__label') + s.cols.map(head).join('') + '</div>';
   let stripe = 0;
   const walk = (nd, depth) => {
@@ -570,6 +570,8 @@ const STICK_TOP = TOUCH ? 76 : 70, ROW_H = 28;
 // The footer row: pinned to the bottom while its section is on screen, like the header at the top.
 function footHtml(s){
   const sec = s.node.jpath;
+  // nothing to total in a section with no number columns, like a plain list of names
+  if (!s.cols.some(c => columnTypes[c] === 'number')) return '';
   const own = col => { const out = []; const walk = n => { if (!n.children.length && typeof n.fields[col] === 'number') out.push(n.fields[col]); n.children.forEach(walk); }; s.node.children.forEach(walk); return out; };
   const cells = s.cols.map(c => {
     const mode = totalOf(sec, c), num = columnTypes[c] === 'number';
