@@ -2,19 +2,24 @@
   "game": "Sample RPG",
   "version": "0.3.1",
   "lastEdited": "2026-12-17",
-  "heroes": [
-    { "name": "Aria", "class": "Warrior", "rarity": "Common", "hp": 1200, "attack": 85, "defense": 60, "speed": 1.0, "cost": 100, "unlocked": true },
-    { "name": "Bram", "class": "Tank", "rarity": "Rare", "hp": 2100, "attack": 55, "defense": 120, "speed": 0.8, "cost": 250, "unlocked": true },
-    { "name": "Cyra", "class": "Mage", "rarity": "Epic", "hp": 780, "attack": 140, "defense": 30, "speed": 1.1, "cost": 400, "unlocked": false },
-    { "name": "Dax", "class": "Rogue", "rarity": "Rare", "hp": 900, "attack": 115, "defense": 40, "speed": 1.4, "cost": 300, "unlocked": true },
-    { "name": "Elowen", "class": "Healer", "rarity": "Common", "hp": 850, "attack": 35, "defense": 45, "speed": 1.0, "cost": 120, "unlocked": true },
-    { "name": "Fenn", "class": "Ranger", "rarity": "Epic", "hp": 950, "attack": 125, "defense": 50, "speed": 1.2, "cost": 420, "unlocked": false },
-    { "name": "Grimm", "class": "Warlock", "rarity": "Legendary", "hp": 1100, "attack": 210, "defense": 55, "speed": 1.0, "cost": 800, "unlocked": false },
-    { "name": "Hollis", "class": "Paladin", "rarity": "Legendary", "hp": 1800, "attack": 130, "defense": 110, "speed": 0.9, "cost": 750, "unlocked": false }
+  "characters": [
+    { "name": "Aria", "role": "Hero", "class": "Warrior", "rarity": "Common", "hp": 1200, "attack": 85, "defense": 60, "speed": 1.0, "cost": 100, "unlocked": true },
+    { "name": "Bram", "role": "Hero", "class": "Tank", "rarity": "Rare", "hp": 2100, "attack": 55, "defense": 120, "speed": 0.8, "cost": 250, "unlocked": true },
+    { "name": "Cyra", "role": "Hero", "class": "Mage", "rarity": "Epic", "hp": 780, "attack": 140, "defense": 30, "speed": 1.1, "cost": 400, "unlocked": false },
+    { "name": "Dax", "role": "Hero", "class": "Rogue", "rarity": "Rare", "hp": 900, "attack": 115, "defense": 40, "speed": 1.4, "cost": 300, "unlocked": true },
+    { "name": "Elowen", "role": "Hero", "class": "Healer", "rarity": "Common", "hp": 850, "attack": 35, "defense": 45, "speed": 1.0, "cost": 120, "unlocked": true },
+    { "name": "Fenn", "role": "Hero", "class": "Ranger", "rarity": "Epic", "hp": 950, "attack": 125, "defense": 50, "speed": 1.2, "cost": 420, "unlocked": false },
+    { "name": "Grimm", "role": "Hero", "class": "Warlock", "rarity": "Legendary", "hp": 1100, "attack": 210, "defense": 55, "speed": 1.0, "cost": 800, "unlocked": false },
+    { "name": "Hollis", "role": "Hero", "class": "Paladin", "rarity": "Legendary", "hp": 1800, "attack": 130, "defense": 110, "speed": 0.9, "cost": 750, "unlocked": false },
+    { "name": "Elder Treant", "role": "Boss", "class": "Brute", "rarity": "Rare", "hp": 5200, "attack": 95, "defense": 140, "speed": 0.6 },
+    { "name": "Ember King", "role": "Boss", "class": "Mage", "rarity": "Epic", "hp": 8400, "attack": 165, "defense": 90, "speed": 0.9 },
+    { "name": "Rime Wyrm", "role": "Boss", "class": "Dragon", "rarity": "Legendary", "hp": 12500, "attack": 175, "defense": 160, "speed": 1.1 }
   ],
   "worlds": [
     {
-      "name": "Greenwood", "biome": "Forest", "unlockAtLevel": 1,
+      "name": "Greenwood",
+      "biome": "Forest",
+      "unlockAtLevel": 1,
       "levels": [
         { "name": "1-1 Trailhead", "difficulty": 1, "enemies": 12, "goldReward": 50, "boss": "" },
         { "name": "1-2 Mossy Hollow", "difficulty": 2, "enemies": 18, "goldReward": 70, "boss": "" },
@@ -23,7 +28,9 @@
       ]
     },
     {
-      "name": "Ashfall", "biome": "Volcano", "unlockAtLevel": 10,
+      "name": "Ashfall",
+      "biome": "Volcano",
+      "unlockAtLevel": 10,
       "levels": [
         { "name": "2-1 Cinder Road", "difficulty": 4, "enemies": 24, "goldReward": 120, "boss": "" },
         { "name": "2-2 Lava Tubes", "difficulty": 6, "enemies": 30, "goldReward": 150, "boss": "" },
@@ -32,7 +39,9 @@
       ]
     },
     {
-      "name": "Frostpeak", "biome": "Tundra", "unlockAtLevel": 20,
+      "name": "Frostpeak",
+      "biome": "Tundra",
+      "unlockAtLevel": 20,
       "levels": [
         { "name": "3-1 Snowline", "difficulty": 7, "enemies": 28, "goldReward": 220, "boss": "" },
         { "name": "3-2 Ice Caves", "difficulty": 8, "enemies": 32, "goldReward": 260, "boss": "" },

@@ -65,6 +65,13 @@ button:disabled{opacity:.45;cursor:default}
 .cell.num input.ed{text-align:right}
 .name{display:flex;align-items:center;gap:6px}
 .pos{min-width:22px;font-size:11px;color:#6f7177;text-align:right;flex:none}
+.pos.off,.arrow.off{visibility:hidden}
+.head .cell input.ed{text-align:left}
+.linked{display:inline-flex;align-items:center;gap:6px}
+.jump,.refs{padding:0 5px;height:18px;line-height:16px;font-size:11px;border-radius:4px;background:#22314f;border:1px solid #34508a;color:#9ec1ff}
+.jump:hover,.refs:hover{background:#2c3e63}
+@keyframes flash{from{background:#4a5f8f}to{background:var(--sel)}}
+.row.flash{animation:flash .9s ease-out}
 .tog{width:16px;color:var(--dim);cursor:pointer;text-align:center;flex:none}
 .icon{flex:none;width:14px;height:14px}
 .warn{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#5a3a12;color:var(--orange);font-size:11px;font-weight:600;text-align:center;flex:none}
@@ -118,6 +125,7 @@ button:disabled{opacity:.45;cursor:default}
       <button id="addRule">+ Add rule</button>
       <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. A rule applies in every section that has that column. Rules with Warn checked add a count badge to the row and every folder above it.</p>
       <p class="hint">Click a column header to sort that section. Sorting is view only: the file keeps its order, and each row shows its file position while sorted.</p>
+      <p class="hint">A value that matches the name of a row in another section becomes a link (↗). The row it points to shows ↩ with how many places use it. Double-click a column header to rename that field in every row of the section.</p>
       <p class="hint">To edit, click a cell and start typing, press Enter, or double-click. Arrow keys move, Tab and Enter save and move on, Esc cancels, Delete clears. Edited cells get an orange corner. Ctrl+Z undoes.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="exportRules">Copy rules</button>
@@ -325,7 +333,8 @@ function sectionHtml(s){
     const on = sort.col === c;
     const cls = ['cell', columnTypes[c] === 'number' ? 'num' : '', on ? 'sorted' : ''].join(' ').trim();
     const aria = on ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none';
-    return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="Click to sort. Doesn't change the file.">${esc(colName(c))}${on ? `<span class="arrow">${sort.dir > 0 ? '▲' : '▼'}</span>` : ''}</div>`;
+    const tip = c === '__label' ? 'Click to sort. Sorting doesn\'t change the file.' : 'Click to sort (doesn\'t change the file). Double-click to rename this field.';
+    return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span></div>`;
   };
   const n = s.cols.length + 1;
   html += `<div class="grid" role="table" style="grid-template-columns:repeat(${n - 1}, max-content) minmax(max-content, 1fr)">`;
@@ -346,12 +355,15 @@ const STICK_TOP = 70, ROW_H = 28;
 function rowHtml(node, depth, cols, sorted, odd, open){
   const hasKids = node.children.length > 0;
   const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s)">${node.warn}</span>` : '';
-  const pos = sorted ? `<span class="pos" title="Position in the file">#${node.pos}</span>` : '';
+  // always rendered so the column keeps its width; only visible while sorted
+  const pos = `<span class="pos${sorted ? '' : ' off'}" title="Position in the file"${sorted ? '' : ' aria-hidden="true"'}>#${node.pos}</span>`;
+  const refs = node.backrefs && node.backrefs.length
+    ? `<button class="refs" data-jump="${esc(node.backrefs[0].path)}" title="Used in: ${esc(node.backrefs.map(r => r.label).join(', '))}" aria-label="Used in ${node.backrefs.length} place(s), go to ${esc(node.backrefs[0].label)}">↩ ${node.backrefs.length}</button>` : '';
   const cls = ['row', odd ? 'odd' : '', open ? 'stick' : '', selected === node.path ? 'sel' : ''].join(' ').replace(/\s+/g, ' ').trim();
   const style = open ? ` style="top:${STICK_TOP + depth * ROW_H}px"` : '';
   const mark = c => (selCell && selCell.path === node.path && selCell.col === c ? ' cur' : '') + (editedKeys.has(node.path + '|' + c) ? ' edited' : '');
   let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" title="${esc(node.path)}"><div class="cell${mark('__label')}" role="cell" data-col="__label"><div class="name" style="padding-left:${depth * 18}px">`
-    + `${pos}<span class="tog" data-tog="1">${hasKids ? (open ? '▾' : '▸') : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}</div></div>`;
+    + `${pos}<span class="tog" data-tog="1">${hasKids ? (open ? '▾' : '▸') : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}</div></div>`;
   for (const c of cols){
     const cell = node.vals[c];
     const k = ['cell'];
@@ -359,7 +371,9 @@ function rowHtml(node, depth, cols, sorted, odd, open){
     if (cell && cell.rolled) k.push('rolled');
     if (node.colors[c]) k.push('c-' + node.colors[c]);
     // a rule that matched a missing value shows a visible "empty" so the color has something to land on
-    const text = cell && fmtCell(cell.v, c) !== '' ? esc(fmtCell(cell.v, c)) : (node.colors[c] ? '<i>empty</i>' : '');
+    let text = cell && fmtCell(cell.v, c) !== '' ? esc(fmtCell(cell.v, c)) : (node.colors[c] ? '<i>empty</i>' : '');
+    const link = node.links && node.links[c];
+    if (link) text = `<span class="linked">${text}<button class="jump" data-jump="${esc(link.path)}" aria-label="Go to ${esc(link.label)}" title="Go to ${esc(link.label)}">↗</button></span>`;
     html += `<div role="cell" class="${k.join(' ')}${mark(c)}" data-col="${esc(c)}">${text}</div>`;
   }
   return html + '</div>';
@@ -369,7 +383,15 @@ function rowHtml(node, depth, cols, sorted, odd, open){
 function index(node){ byPath.set(node.path, node); node.children.forEach(index); }
 function load(data, name){
   dataRoot = data; currentName = name; undoStack = []; savedAt = 0; editedKeys = new Map(); selCell = null;
-  root = build(data, name.replace(/\.json$/i, ''), '$');
+  model();
+  expanded = new Set(); collapsedSections = new Set(); sorts = {}; selected = null;
+  // open everything when the file is small
+  if (byPath.size < 300) byPath.forEach((n, p) => { if (n.children.length) expanded.add(p); });
+  document.getElementById('fileName').textContent = name;
+  refresh(); renderRules(); updateStatus();
+}
+function model(){
+  root = build(dataRoot, currentName.replace(/\.json$/i, ''), '$');
   // each top-level container is a section with its own columns; a flat array or object is one section
   const tops = root.children.some(c => c.children.length) ? root.children : [root];
   sections = tops.map(node => ({ node, cols: node.children.reduce((cols, c) => collectColumns(c, cols), []) }));
@@ -378,16 +400,46 @@ function load(data, name){
   const types = n => { for (const [k, v] of Object.entries(n.fields)) if (columnTypes[k] === undefined) columnTypes[k] = typeof v; n.children.forEach(types); };
   sections.forEach(s => s.node.children.forEach(types));
   byPath.clear(); index(root);
-  expanded = new Set(); collapsedSections = new Set(); sorts = {}; selected = null;
-  // open everything when the file is small
-  if (byPath.size < 300) byPath.forEach((n, p) => { if (n.children.length) expanded.add(p); });
-  document.getElementById('fileName').textContent = name;
-  refresh(); renderRules(); updateStatus();
 }
 function refresh(){
   if (!root) return;
   for (const s of sections){ computeValues(s.node, s.cols); applyRules(s.node, s.cols); }
+  computeLinks();
   render();
+}
+// A text value that matches the name or id of a row in another section is a link to that row,
+// like a level's boss pointing at the boss in Characters.
+function computeLinks(){
+  const idx = new Map(), secOf = new Map();
+  for (const s of sections){
+    const walk = n => {
+      secOf.set(n, s.node.path);
+      n.links = {}; n.backrefs = [];
+      if (n !== s.node){
+        idx.set(n.label.toLowerCase(), n);
+        if (typeof n.fields.id === 'string') idx.set(n.fields.id.toLowerCase(), n);
+      }
+      n.children.forEach(walk);
+    };
+    walk(s.node);
+  }
+  byPath.forEach(n => {
+    if (!n.links) return;
+    for (const [k, v] of Object.entries(n.fields)){
+      if (typeof v !== 'string' || k === 'id' || v.length < 2) continue;
+      const t = idx.get(v.toLowerCase());
+      if (t && t !== n && secOf.get(t) !== secOf.get(n)){ n.links[k] = t; t.backrefs.push(n); }
+    }
+  });
+}
+function jumpTo(path){
+  const t = byPath.get(path); if (!t) return;
+  if (query && !matchesQuery(t)){ query = ''; document.getElementById('search').value = ''; }
+  for (let p = t.parent; p; p = p.parent){ expanded.add(p.path); collapsedSections.delete(p.path); }
+  collapsedSections.delete(t.path);
+  render(); select(t.path, '__label');
+  const row = wrapEl.querySelector(`.row[data-path="${CSS.escape(t.path)}"]`);
+  if (row){ row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
 }
 function readFile(file){
   const fr = new FileReader();
@@ -448,14 +500,24 @@ document.getElementById('tableWrap').addEventListener('click', e => {
   if (sec){ const p = sec.dataset.sec; collapsedSections.has(p) ? collapsedSections.delete(p) : collapsedSections.add(p); render(); return; }
   const th = e.target.closest('[data-sort]');
   if (th){
-    const p = th.dataset.sort, c = th.dataset.col, cur = sorts[p] || { col: null, dir: 1 };
-    // click cycles: one direction, the other, back to file order. Numbers start high to low.
-    const first = columnTypes[c] === 'number' ? -1 : 1;
-    if (cur.col !== c) sorts[p] = { col: c, dir: first };
-    else if (cur.dir === first) sorts[p] = { col: c, dir: -first };
-    else delete sorts[p];
-    render(); return;
+    if (e.target.closest('input')) return;
+    const p = th.dataset.sort, c = th.dataset.col;
+    clearTimeout(sortTimer);
+    if (e.detail >= 2){ if (c !== '__label') startHeaderEdit(th, p, c); return; }
+    // wait a moment: a second click means rename, not sort
+    sortTimer = setTimeout(() => {
+      const cur = sorts[p] || { col: null, dir: 1 };
+      // click cycles: one direction, the other, back to file order. Numbers start high to low.
+      const first = columnTypes[c] === 'number' ? -1 : 1;
+      if (cur.col !== c) sorts[p] = { col: c, dir: first };
+      else if (cur.dir === first) sorts[p] = { col: c, dir: -first };
+      else delete sorts[p];
+      render();
+    }, 220);
+    return;
   }
+  const jump = e.target.closest('[data-jump]');
+  if (jump){ jumpTo(jump.dataset.jump); return; }
   const tr = e.target.closest('.row[data-path]'); if (!tr) return;
   const p = tr.dataset.path;
   if (e.target.closest('[data-tog]')){ expanded.has(p) ? expanded.delete(p) : expanded.add(p); selected = p; render(); return; }
@@ -516,8 +578,59 @@ function writeField(node, col, key, value, present){
   else if (present) node.fields[col] = value; else delete node.fields[col];
   refresh(); updateStatus();
 }
+let sortTimer = null;
+// Rename a field in every row of one section. Key order is kept, so the file only changes where it has to.
+function renameKey(secPath, from, to){
+  const sec = byPath.get(secPath);
+  const walk = n => {
+    if (n.src && Object.prototype.hasOwnProperty.call(n.src, from)){
+      const entries = Object.entries(n.src);
+      for (const k of Object.keys(n.src)) delete n.src[k];
+      for (const [k, v] of entries) n.src[k === from ? to : k] = v;
+    }
+    n.children.forEach(walk);
+  };
+  walk(sec);
+  const inSec = p => p === secPath || p.startsWith(secPath + '.') || p.startsWith(secPath + '[');
+  const moved = new Map();
+  editedKeys.forEach((v, k) => { const [p, c] = [k.slice(0, k.lastIndexOf('|')), k.slice(k.lastIndexOf('|') + 1)]; moved.set(c === from && inSec(p) ? p + '|' + to : k, v); });
+  editedKeys = moved;
+  for (const u of undoStack) if (u.type !== 'rename' && u.col === from && inSec(u.path)){ u.col = to; u.key = to; }
+  if (sorts[secPath] && sorts[secPath].col === from) sorts[secPath].col = to;
+  if (selCell && selCell.col === from && inSec(selCell.path)) selCell.col = to;
+  // rules follow the column unless another section still uses the old name
+  model();
+  if (!allColumns.includes(from)){ rules.forEach(r => { if (r.col === from) r.col = to; }); saveRules(); }
+  renderRules(); refresh(); updateStatus();
+}
+function startHeaderEdit(th, secPath, col){
+  const sec = sections.find(x => x.node.path === secPath);
+  const input = document.createElement('input');
+  input.className = 'ed'; input.type = 'text'; input.value = col; input.setAttribute('aria-label', 'Rename field ' + col);
+  th.appendChild(input); input.focus(); input.select();
+  let done = false;
+  const finish = save => {
+    if (done) return; done = true;
+    const to = input.value.trim();
+    if (save && to && to !== col){
+      if (sec.cols.includes(to)){ done = false; input.classList.add('bad'); input.title = 'This section already has a field called ' + to; input.focus(); return; }
+      undoStack.push({ type: 'rename', path: secPath, col, from: col, to });
+      renameKey(secPath, col, to);
+    } else render();
+  };
+  input.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter'){ e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape'){ e.preventDefault(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
 function undo(){
   const u = undoStack.pop(); if (!u) return;
+  if (u.type === 'rename'){
+    if (savedAt > undoStack.length) savedAt = -1;
+    renameKey(u.path, u.to, u.from); return;
+  }
   const node = byPath.get(u.path); if (!node) return;
   const k = u.path + '|' + u.col, n = (editedKeys.get(k) || 1) - 1;
   n ? editedKeys.set(k, n) : editedKeys.delete(k);
@@ -665,19 +778,24 @@ renderRules(); updateStatus();
   "game": "Sample RPG",
   "version": "0.3.1",
   "lastEdited": "2026-12-17",
-  "heroes": [
-    { "name": "Aria", "class": "Warrior", "rarity": "Common", "hp": 1200, "attack": 85, "defense": 60, "speed": 1.0, "cost": 100, "unlocked": true },
-    { "name": "Bram", "class": "Tank", "rarity": "Rare", "hp": 2100, "attack": 55, "defense": 120, "speed": 0.8, "cost": 250, "unlocked": true },
-    { "name": "Cyra", "class": "Mage", "rarity": "Epic", "hp": 780, "attack": 140, "defense": 30, "speed": 1.1, "cost": 400, "unlocked": false },
-    { "name": "Dax", "class": "Rogue", "rarity": "Rare", "hp": 900, "attack": 115, "defense": 40, "speed": 1.4, "cost": 300, "unlocked": true },
-    { "name": "Elowen", "class": "Healer", "rarity": "Common", "hp": 850, "attack": 35, "defense": 45, "speed": 1.0, "cost": 120, "unlocked": true },
-    { "name": "Fenn", "class": "Ranger", "rarity": "Epic", "hp": 950, "attack": 125, "defense": 50, "speed": 1.2, "cost": 420, "unlocked": false },
-    { "name": "Grimm", "class": "Warlock", "rarity": "Legendary", "hp": 1100, "attack": 210, "defense": 55, "speed": 1.0, "cost": 800, "unlocked": false },
-    { "name": "Hollis", "class": "Paladin", "rarity": "Legendary", "hp": 1800, "attack": 130, "defense": 110, "speed": 0.9, "cost": 750, "unlocked": false }
+  "characters": [
+    { "name": "Aria", "role": "Hero", "class": "Warrior", "rarity": "Common", "hp": 1200, "attack": 85, "defense": 60, "speed": 1.0, "cost": 100, "unlocked": true },
+    { "name": "Bram", "role": "Hero", "class": "Tank", "rarity": "Rare", "hp": 2100, "attack": 55, "defense": 120, "speed": 0.8, "cost": 250, "unlocked": true },
+    { "name": "Cyra", "role": "Hero", "class": "Mage", "rarity": "Epic", "hp": 780, "attack": 140, "defense": 30, "speed": 1.1, "cost": 400, "unlocked": false },
+    { "name": "Dax", "role": "Hero", "class": "Rogue", "rarity": "Rare", "hp": 900, "attack": 115, "defense": 40, "speed": 1.4, "cost": 300, "unlocked": true },
+    { "name": "Elowen", "role": "Hero", "class": "Healer", "rarity": "Common", "hp": 850, "attack": 35, "defense": 45, "speed": 1.0, "cost": 120, "unlocked": true },
+    { "name": "Fenn", "role": "Hero", "class": "Ranger", "rarity": "Epic", "hp": 950, "attack": 125, "defense": 50, "speed": 1.2, "cost": 420, "unlocked": false },
+    { "name": "Grimm", "role": "Hero", "class": "Warlock", "rarity": "Legendary", "hp": 1100, "attack": 210, "defense": 55, "speed": 1.0, "cost": 800, "unlocked": false },
+    { "name": "Hollis", "role": "Hero", "class": "Paladin", "rarity": "Legendary", "hp": 1800, "attack": 130, "defense": 110, "speed": 0.9, "cost": 750, "unlocked": false },
+    { "name": "Elder Treant", "role": "Boss", "class": "Brute", "rarity": "Rare", "hp": 5200, "attack": 95, "defense": 140, "speed": 0.6 },
+    { "name": "Ember King", "role": "Boss", "class": "Mage", "rarity": "Epic", "hp": 8400, "attack": 165, "defense": 90, "speed": 0.9 },
+    { "name": "Rime Wyrm", "role": "Boss", "class": "Dragon", "rarity": "Legendary", "hp": 12500, "attack": 175, "defense": 160, "speed": 1.1 }
   ],
   "worlds": [
     {
-      "name": "Greenwood", "biome": "Forest", "unlockAtLevel": 1,
+      "name": "Greenwood",
+      "biome": "Forest",
+      "unlockAtLevel": 1,
       "levels": [
         { "name": "1-1 Trailhead", "difficulty": 1, "enemies": 12, "goldReward": 50, "boss": "" },
         { "name": "1-2 Mossy Hollow", "difficulty": 2, "enemies": 18, "goldReward": 70, "boss": "" },
@@ -686,7 +804,9 @@ renderRules(); updateStatus();
       ]
     },
     {
-      "name": "Ashfall", "biome": "Volcano", "unlockAtLevel": 10,
+      "name": "Ashfall",
+      "biome": "Volcano",
+      "unlockAtLevel": 10,
       "levels": [
         { "name": "2-1 Cinder Road", "difficulty": 4, "enemies": 24, "goldReward": 120, "boss": "" },
         { "name": "2-2 Lava Tubes", "difficulty": 6, "enemies": 30, "goldReward": 150, "boss": "" },
@@ -695,7 +815,9 @@ renderRules(); updateStatus();
       ]
     },
     {
-      "name": "Frostpeak", "biome": "Tundra", "unlockAtLevel": 20,
+      "name": "Frostpeak",
+      "biome": "Tundra",
+      "unlockAtLevel": 20,
       "levels": [
         { "name": "3-1 Snowline", "difficulty": 7, "enemies": 28, "goldReward": 220, "boss": "" },
         { "name": "3-2 Ice Caves", "difficulty": 8, "enemies": 32, "goldReward": 260, "boss": "" },

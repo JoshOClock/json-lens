@@ -6,20 +6,22 @@ It's meant for game data and tool exports: hand a JSON file to someone who doesn
 
 ## Use it
 
-Open `index.html` in a browser. Drop a `.json` file on the page, or click **Open JSON**. Click **Load sample** to see some game data (heroes, worlds with levels, items).
+Open `index.html` in a browser. Drop a `.json` file on the page, or click **Open JSON**. Click **Load sample** to see some game data (characters including bosses, worlds with levels, items).
 
 No build step and no dependencies. It's one HTML file.
 
 ## What it does
 
 - **Tree-table.** Objects and arrays become folders. Plain values become columns. If an object has a `name`, `label`, `title` or `id`, that's used as its row label. A single array of child objects (like `children`) shows as the folder's direct children.
-- **Sections.** Each top-level part of the file (heroes, worlds, items) gets its own table with its own columns. The section title and column headers stay pinned while you scroll through that section. Plain values at the top of the file (game name, version) show above the tables.
+- **Sections.** Each top-level part of the file (characters, worlds, items) gets its own table with its own columns. The section title and column headers stay pinned while you scroll through that section. Plain values at the top of the file (game name, version) show above the tables.
 - **Readable headers.** Field names like `goldReward` show as "Gold reward".
 - **Folder values.** Off by default. Switch to Sum, Average or Max to fill folder rows from their children, shown in italics.
 - **Highlight rules.** Pick a column, a condition (`>`, `>=`, `<`, `<=`, `=`, `!=`, `contains`, `is empty`), a value and a color. Values like `10MB` or `512KB` work for size columns. Rules run top to bottom and the first match colors the cell.
 - **Warnings that bubble up.** Rules with **Warn** checked add a count badge to the row and to every parent folder, so you can follow the trail down to the problem.
-- **Sorting.** Click a column header to sort that section, like a spreadsheet. Click again to reverse, and a third time to go back to file order. Sorting never changes the file: a banner on the section says what it's sorted by and has a **Back to file order** button, and each row shows its position in the file (#3) while sorted. Empty values always sort last.
+- **Sorting.** Click a column header to sort that section, like a spreadsheet. Click again to reverse, and a third time to go back to file order. Sorting never changes the file: a banner on the section says what it's sorted by and has a **Back to file order** button, and each row shows its position in the file (#3) while sorted. Columns keep their widths when you sort. Empty values always sort last.
 - **Editing like a spreadsheet.** Click a cell and start typing, press Enter, or double-click. Arrow keys move, Tab and Enter save and move on, Esc cancels, Delete clears a value (removes the field). Yes/no cells flip on double-click. Numbers stay numbers: typing text into a number column is refused. Folder cells that show totals can't be edited, since the values belong to the rows inside.
+- **Links between rows.** A text value that matches the name (or `id`) of a row in another section becomes a link with a ↗ button. In the sample, each world's boss links to that boss in Characters. The row being pointed at shows ↩ and a count, and its tooltip lists where it's used.
+- **Renaming fields.** Double-click a column header to rename that field in every row of the section. Key order in the file is kept, highlight rules follow the new name, and Undo renames it back.
 - **Change tracking.** Edited cells get an orange corner, and the top bar shows how many changes aren't saved yet. **Undo** or Ctrl+Z steps back one edit. **Download JSON** saves the edited file with 2-space indents, and **Copy JSON** copies it. New fields are added at the end of their object.
 - **Search.** Filters to matching rows and keeps their parent folders visible.
 
