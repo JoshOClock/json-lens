@@ -31,31 +31,37 @@ select,input[type=text]{background:#1b1c1f;border:1px solid var(--line);border-r
 
 /* one block per section: its title and its column headers stay pinned while you scroll through it */
 .section{margin-bottom:18px}
-.sectitle{position:sticky;top:0;z-index:3;min-height:40px;display:flex;align-items:center;gap:10px;padding:4px 14px;background:var(--title);border-top:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;user-select:none;flex-wrap:wrap}
+.sectitle{position:sticky;top:0;z-index:6;height:40px;overflow:hidden;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--title);border-top:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
 .sectitle h2{margin:0;font-size:14px;font-weight:600}
 .sectitle .count{color:var(--dim)}
 .sectitle .tog{width:14px;color:var(--dim)}
-.sortnote{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:#9ec1ff;background:#22314f;border:1px solid #34508a;border-radius:6px;padding:2px 4px 2px 10px}
+.sortnote{margin-left:auto;white-space:nowrap;display:flex;align-items:center;gap:8px;font-size:12px;color:#9ec1ff;background:#22314f;border:1px solid #34508a;border-radius:6px;padding:2px 4px 2px 10px}
 .sortnote button{padding:2px 8px;font-size:12px;background:#2c3e63;border-color:#34508a}
-table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%}
-th,td{padding:4px 12px;white-space:nowrap;text-align:left;border-bottom:1px solid #303136}
-thead th{position:sticky;top:40px;z-index:2;background:var(--panel);color:var(--dim);font-weight:500;cursor:pointer;user-select:none;border-bottom:1px solid var(--line)}
-thead th:hover{color:var(--text);background:#2e3035}
-thead th.sorted{color:#9ec1ff;background:#22314f}
-th .arrow{margin-left:4px}
-tbody tr:nth-child(odd){background:var(--row)}
-tbody tr:nth-child(even){background:var(--row2)}
-tbody tr:hover{background:#34363c}
-tbody tr.sel{background:var(--sel)}
-td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
-td.rolled{font-style:italic;color:var(--dim)}
+/* rows are nested grids that share the section's columns (subgrid). Each open folder wraps its
+   own rows, so its sticky row only stays pinned while its children are on screen. */
+.grid{display:grid;width:max-content;min-width:100%}
+.row,.group{display:grid;grid-template-columns:subgrid;grid-column:1/-1}
+.cell{box-sizing:border-box;height:28px;padding:4px 12px;line-height:20px;white-space:nowrap;border-bottom:1px solid #303136}
+.row{background:var(--row2)}
+.row.odd{background:var(--row)}
+.row:hover{background:#34363c}
+.row.sel{background:var(--sel)}
+.row.head{position:sticky;top:40px;z-index:5;background:var(--panel)}
+.head .cell{height:30px;color:var(--dim);font-weight:500;cursor:pointer;user-select:none;border-bottom:1px solid var(--line);background:var(--panel)}
+.head .cell:hover{color:var(--text);background:#2e3035}
+.head .cell.sorted{color:#9ec1ff;background:#22314f}
+.cell .arrow{margin-left:4px}
+.row.stick{position:sticky;z-index:2;background:#303238;box-shadow:0 1px 0 var(--line)}
+.row.stick.sel{background:var(--sel)}
+.cell.num{text-align:right;font-variant-numeric:tabular-nums}
+.cell.rolled{font-style:italic;color:var(--dim)}
 .name{display:flex;align-items:center;gap:6px}
 .pos{min-width:22px;font-size:11px;color:#6f7177;text-align:right;flex:none}
 .tog{width:16px;color:var(--dim);cursor:pointer;text-align:center;flex:none}
 .icon{flex:none;width:14px;height:14px}
 .warn{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#5a3a12;color:var(--orange);font-size:11px;font-weight:600;text-align:center;flex:none}
 .c-red{color:var(--red)}.c-orange{color:var(--orange)}.c-yellow{color:var(--yellow)}.c-green{color:var(--green)}.c-blue{color:var(--blue)}.c-purple{color:var(--purple)}.c-gray{color:var(--gray)}
-td.c-red,td.c-orange,td.c-yellow,td.c-purple{font-weight:600}
+.cell.c-red,.cell.c-orange,.cell.c-yellow,.cell.c-purple{font-weight:600}
 .kv{padding:10px 14px;display:flex;gap:24px;flex-wrap:wrap;color:var(--dim)}
 .kv b{color:var(--text);font-weight:500;margin-left:6px}
 
@@ -303,39 +309,45 @@ function sectionHtml(s){
   if (closed) return html + '</div>';
   const head = c => {
     const on = sort.col === c;
-    const cls = [columnTypes[c] === 'number' ? 'num' : '', on ? 'sorted' : ''].join(' ').trim();
+    const cls = ['cell', columnTypes[c] === 'number' ? 'num' : '', on ? 'sorted' : ''].join(' ').trim();
     const aria = on ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none';
-    return `<th data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}"${cls ? ` class="${cls}"` : ''} title="Click to sort. Doesn't change the file.">${esc(colName(c))}${on ? `<span class="arrow">${sort.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
+    return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="Click to sort. Doesn't change the file.">${esc(colName(c))}${on ? `<span class="arrow">${sort.dir > 0 ? '▲' : '▼'}</span>` : ''}</div>`;
   };
-  html += '<table><thead><tr>' + head('__label') + s.cols.map(head).join('') + '</tr></thead><tbody>';
-  const rows = [];
-  const walk = (n, depth) => {
-    if (!n.visible) return;
-    rows.push(rowHtml(n, depth, s.cols, !!sort.col));
-    const open = expanded.has(n.path) || (query && n.childVisible);
-    if (open) sortedChildren(n, sort).forEach(c => walk(c, depth + 1));
+  const n = s.cols.length + 1;
+  html += `<div class="grid" role="table" style="grid-template-columns:repeat(${n - 1}, max-content) minmax(max-content, 1fr)">`;
+  html += '<div class="row head" role="row">' + head('__label') + s.cols.map(head).join('') + '</div>';
+  let stripe = 0;
+  const walk = (nd, depth) => {
+    if (!nd.visible) return '';
+    const open = nd.children.length > 0 && (expanded.has(nd.path) || (query && nd.childVisible));
+    const row = rowHtml(nd, depth, s.cols, !!sort.col, stripe++ % 2 === 1, open);
+    if (!open) return row;
+    return '<div class="group" role="rowgroup">' + row + sortedChildren(nd, sort).map(c => walk(c, depth + 1)).join('') + '</div>';
   };
-  sortedChildren(node, sort).forEach(c => walk(c, 0));
-  return html + rows.join('') + '</tbody></table></div>';
+  html += sortedChildren(node, sort).map(c => walk(c, 0)).join('');
+  return html + '</div></div>';
 }
-function rowHtml(node, depth, cols, sorted){
+// section title 40px + column headers 30px, then 28px per folder level
+const STICK_TOP = 70, ROW_H = 28;
+function rowHtml(node, depth, cols, sorted, odd, open){
   const hasKids = node.children.length > 0;
-  const open = expanded.has(node.path) || (query && node.childVisible);
   const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s)">${node.warn}</span>` : '';
   const pos = sorted ? `<span class="pos" title="Position in the file">#${node.pos}</span>` : '';
-  let html = `<tr data-path="${esc(node.path)}" title="${esc(node.path)}"${selected === node.path ? ' class="sel"' : ''}><td><div class="name" style="padding-left:${depth * 18}px">`
-    + `${pos}<span class="tog" data-tog="1">${hasKids ? (open ? '▾' : '▸') : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}</div></td>`;
+  const cls = ['row', odd ? 'odd' : '', open ? 'stick' : '', selected === node.path ? 'sel' : ''].join(' ').replace(/\s+/g, ' ').trim();
+  const style = open ? ` style="top:${STICK_TOP + depth * ROW_H}px"` : '';
+  let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" title="${esc(node.path)}"><div class="cell" role="cell"><div class="name" style="padding-left:${depth * 18}px">`
+    + `${pos}<span class="tog" data-tog="1">${hasKids ? (open ? '▾' : '▸') : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}</div></div>`;
   for (const c of cols){
     const cell = node.vals[c];
-    const cls = [];
-    if (columnTypes[c] === 'number') cls.push('num');
-    if (cell && cell.rolled) cls.push('rolled');
-    if (node.colors[c]) cls.push('c-' + node.colors[c]);
+    const k = ['cell'];
+    if (columnTypes[c] === 'number') k.push('num');
+    if (cell && cell.rolled) k.push('rolled');
+    if (node.colors[c]) k.push('c-' + node.colors[c]);
     // a rule that matched a missing value shows a visible "empty" so the color has something to land on
     const text = cell && fmtCell(cell.v, c) !== '' ? esc(fmtCell(cell.v, c)) : (node.colors[c] ? '<i>empty</i>' : '');
-    html += `<td class="${cls.join(' ')}">${text}</td>`;
+    html += `<div role="cell" class="${k.join(' ')}">${text}</div>`;
   }
-  return html + '</tr>';
+  return html + '</div>';
 }
 
 // ---------- load ----------
@@ -418,7 +430,7 @@ document.getElementById('tableWrap').addEventListener('click', e => {
   if (reset){ delete sorts[reset.dataset.reset]; render(); return; }
   const sec = e.target.closest('.sectitle');
   if (sec){ const p = sec.dataset.sec; collapsedSections.has(p) ? collapsedSections.delete(p) : collapsedSections.add(p); render(); return; }
-  const th = e.target.closest('th[data-sort]');
+  const th = e.target.closest('[data-sort]');
   if (th){
     const p = th.dataset.sort, c = th.dataset.col, cur = sorts[p] || { col: null, dir: 1 };
     // click cycles: one direction, the other, back to file order. Numbers start high to low.
@@ -428,7 +440,7 @@ document.getElementById('tableWrap').addEventListener('click', e => {
     else delete sorts[p];
     render(); return;
   }
-  const tr = e.target.closest('tr[data-path]'); if (!tr) return;
+  const tr = e.target.closest('.row[data-path]'); if (!tr) return;
   const p = tr.dataset.path;
   if (e.target.closest('[data-tog]') || e.detail === 2) expanded.has(p) ? expanded.delete(p) : expanded.add(p);
   selected = p;
