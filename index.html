@@ -355,7 +355,7 @@ let refs = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-r
 const refOf = (sec, col) => { const t = refs.find(x => x.section === sec && x.col === col); return t ? t.target : null; };
 const DEFAULT_CHARTS = [{ section:'$.characters', col:'hp', type:'bar' }, { section:'$.characters', col:'attack', type:'scatter', vs:'defense' }, { section:'$.worlds', col:'goldReward', type:'column', vs:'difficulty' }];
 let charts = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-charts-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_CHARTS.map(t => ({...t})); })();
-const chartOn = (sec, col) => charts.some(x => x.section === sec && x.col === col);
+const chartOn = (sec, col) => charts.some(x => x.section === sec && x.col === col && !x.hidden);
 const totalOf = (sec, col) => { const t = totals.find(x => x.section === sec && x.col === col); return t ? t.mode : null; };
 function saveRules(){
   try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); localStorage.setItem('json-lens-refs-v1', JSON.stringify(refs)); localStorage.setItem('json-lens-charts-v1', JSON.stringify(charts)); } catch(e){}
@@ -1110,7 +1110,9 @@ document.getElementById('tableWrap').addEventListener('click', e => {
   const cb = e.target.closest('[data-chart]');
   if (cb){
     const sec = cb.dataset.chart, col = cb.dataset.ccol;
-    if (chartOn(sec, col)) charts = charts.filter(x => !(x.section === sec && x.col === col)); else charts.push({ section: sec, col });
+    // hiding keeps the chart's type and comparison, so showing it again restores them
+    const ch = charts.find(x => x.section === sec && x.col === col);
+    if (!ch) charts.push({ section: sec, col }); else if (ch.hidden) delete ch.hidden; else ch.hidden = true;
     saveRules(); renderRules(); render(); return;
   }
   if (e.target.closest('.footsel')) return;
