@@ -290,8 +290,6 @@ button:disabled{opacity:.45;cursor:default}
 Or drop a .json file anywhere on the page. Nothing leaves your browser."></textarea>
         <div class="splash-row">
           <span class="check" id="pasteCheck" aria-live="polite"></span>
-          <button id="splashClear">Clear</button>
-          <button id="splashOpen">Open a file</button>
         </div>
         <div class="about">
           <h1>Tunebook, a JSON viewer that reads like a spreadsheet</h1>
@@ -1861,8 +1859,8 @@ let sampleShown = false;
 function fillSample(){ pasteBox.value = sampleText(); sampleShown = true; checkPaste(); pasteBox.scrollTop = 0; }
 pasteBox.addEventListener('paste', () => { if (sampleShown) pasteBox.select(); });
 pasteBox.addEventListener('input', () => { if (sampleShown){ sampleShown = false; checkPaste(); } });
-document.getElementById('splashClear').onclick = () => { pasteBox.value = ''; sampleShown = false; checkPaste(); pasteBox.focus(); };
-document.getElementById('splashOpen').onclick = () => fileInput.click();
+
+
 // links from the guide pages open straight into the sample: /?sample
 addEventListener('DOMContentLoaded', () => {
   if (!splash.hidden && !pasteBox.value.trim()) fillSample();

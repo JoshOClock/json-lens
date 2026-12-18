@@ -8,7 +8,7 @@ It's meant for game data and tool exports: hand a JSON file to someone who doesn
 
 Live at **https://tunebook.pages.dev** (Cloudflare Pages, redeployed on every push to `main`). Or open `index.html` in a browser.
 
-Tunebook opens on the raw JSON side with sample game data already in the paste box: characters (including bosses), worlds with levels, item types and items. Press **Table** (or Ctrl+Enter) to explore it as tables, or paste your own JSON; pasting while the sample is showing replaces it all. **Clear** empties the box. You can also drop a `.json` file anywhere on the page or click **Open a file**. **New** in the top bar goes back to an empty paste box; pressing Table with nothing pasted returns to the open file.
+Tunebook opens on the raw JSON side with sample game data already in the paste box: characters (including bosses), worlds with levels, item types and items. Press **Table** (or Ctrl+Enter) to explore it as tables, or paste your own JSON; pasting while the sample is showing replaces it all. You can also drop a `.json` file anywhere on the page or use **Open JSON** in the top bar. **New** in the top bar goes back to an empty paste box; pressing Table with nothing pasted returns to the open file.
 
 No build step and no dependencies. It's one HTML file.
 
