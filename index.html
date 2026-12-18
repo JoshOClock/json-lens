@@ -147,7 +147,7 @@ button:disabled{opacity:.45;cursor:default}
 .jump,.refs{padding:0 5px;height:18px;line-height:16px;font-size:11px;border-radius:4px;background:var(--info-bg);border:1px solid var(--info-line);color:var(--info-ink)}
 .jump:hover,.refs:hover{background:var(--info-bg2)}
 @keyframes flash{from{background:var(--flash)}to{background:var(--sel)}}
-.row.flash{animation:flash .9s ease-out}
+.row.flash,.sectitle.flash{animation:flash .9s ease-out}
 .cell.handle{position:sticky;left:0;z-index:1;padding:0 0 0 2px;display:flex;align-items:center;justify-content:flex-start;gap:0;background:inherit}
 .row.head .cell.handle{background:var(--panel)}
 .grip{cursor:grab;color:var(--faint);font-size:15px;line-height:1;padding:4px 7px;border-radius:4px;user-select:none;touch-action:none}
@@ -170,6 +170,7 @@ button:disabled{opacity:.45;cursor:default}
 .pinbtn.on{opacity:1;color:var(--info-ink);background:var(--info-bg);border-color:var(--info-line)}
 @media (pointer:coarse){ .pinbtn{opacity:.7;width:24px;height:24px} }
 .pinmark{margin-right:2px}
+.gopin{display:inline-flex;align-items:center;gap:2px;color:var(--info-ink)}.gopin svg{width:11px;height:11px}
 .section.pinned .sectitle{box-shadow:inset 3px 0 0 var(--accent)}
 .unpin{margin-left:6px;padding:1px 8px;font-size:12px}
 .tog:hover{color:var(--text);background:var(--row-hover)}
@@ -836,7 +837,7 @@ function rowHtml(node, depth, cols, sorted, odd, open, away){
     ? `<div role="cell" class="cell handle"><span class="grip" data-drag="${esc(node.path)}" title="Drag to move. Alt+Up/Down moves it within its list." aria-label="Move ${esc(node.label)}">⠿</span>${pinBtn}</div>`
     : `<div role="cell" class="cell handle"><span class="grip-sp"></span>${pinBtn}</div>`;
   let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" data-jpath="${esc(node.jpath)}" title="${esc(node.jpath)}">${grip}<div class="cell${mark('__label')}" role="cell" data-col="__label"${node.labKey ? ` data-ref="${esc(node.path)}|__label"` : ''}><div class="name" style="padding-left:${depth * 18}px">`
-    + `${pos}<span class="tog${open ? ' open' : ''}"${away ? '' : ' data-tog="1"'}>${hasKids && !away ? CHEV : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}</div></div>`;
+    + `${pos}<span class="tog${open ? ' open' : ''}"${away ? '' : ' data-tog="1"'}>${hasKids && !away ? CHEV : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}${away ? `<button class="refs gopin" data-gopin="${esc(node.path)}" title="Go to the pinned section" aria-label="Go to pinned ${esc(node.label)}">${PIN}<span aria-hidden="true">↑</span></button>` : ''}</div></div>`;
   for (const c of cols){
     const cell = node.vals[c];
     const k = ['cell'];
@@ -1243,6 +1244,12 @@ document.getElementById('tableWrap').addEventListener('click', e => {
   if (pb){ const n = byPath.get(pb.dataset.pin), p = n && pinPathOf(n); if (p && !pins.some(x => x.section === p.section && x.path.join('\u0000') === p.path.join('\u0000'))) pins.push(p); saveRules(); render(); wrapEl.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   const ub = e.target.closest('[data-unpin]');
   if (ub){ pins.splice(+ub.dataset.unpin, 1); saveRules(); render(); return; }
+  const gb = e.target.closest('[data-gopin]');
+  if (gb){
+    const t = [...wrapEl.querySelectorAll('.section.pinned .sectitle')].find(x => x.dataset.sec === gb.dataset.gopin);
+    if (t){ t.parentElement.scrollIntoView({ behavior: 'smooth', block: 'start' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); }
+    return;
+  }
   const ur = e.target.closest('[data-unpinrow]');
   if (ur){ const n = byPath.get(ur.dataset.unpinrow), p = n && pinPathOf(n); if (p) pins = pins.filter(x => !(x.section === p.section && x.path.join('\u0000') === p.path.join('\u0000'))); saveRules(); render(); return; }
   const cb = e.target.closest('[data-chart]');
