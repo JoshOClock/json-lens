@@ -108,6 +108,10 @@ button:disabled{opacity:.45;cursor:default}
 .colmoving{opacity:.45}body.colmove,body.colmove *{cursor:grabbing!important;user-select:none}
 .row.head [data-sort]:not([data-col="__label"]){cursor:grab}
 .resetcols{margin-left:6px;padding:1px 8px;font-size:12px}
+.row > .cell[data-col="__label"]{position:sticky;left:52px;z-index:1;background:inherit;box-shadow:1px 0 0 var(--row-line)}
+.row.head > .cell[data-col="__label"]{background:var(--panel)}
+.namedby{margin-left:8px;padding:0 6px;height:20px;font-size:11px;font-weight:500;background:var(--info-bg);border-color:var(--info-line);color:var(--info-ink)}
+.check-row{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-weight:500}
 .apath{display:inline-flex;align-items:center;gap:5px}.ficon{width:12px;height:12px;flex:none;color:var(--dim)}
 .badit{color:var(--red);text-decoration:underline wavy var(--red);text-underline-offset:4px}
 .sep{color:var(--faint)}
@@ -438,6 +442,9 @@ function orderCols(secKey, cols){
   const at = c => { const i = o.order.indexOf(c); return i < 0 ? 1e6 + cols.indexOf(c) : i; };
   return [...cols].sort((a, b) => at(a) - at(b));
 }
+// Row names: a section can name its rows by any column instead of name / label / title / id.
+let names = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-names-v1')); if (Array.isArray(t)) return t; } catch(e){} return []; })();
+const namedBy = sec => { const t = names.find(x => x.section === sec); return t ? t.col : null; };
 let pins = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-pins-v1')); if (Array.isArray(t)) return t; } catch(e){} return []; })();
 const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.2 1.8l4 4-1.4.6-2.4 2.4.3 3.1-1.3 1.3-2.6-2.6-3.6 3.6-.9-.9 3.6-3.6-2.6-2.6 1.3-1.3 3.1.3 2.4-2.4z" fill="currentColor"/></svg>';
 function pinViews(){
@@ -456,7 +463,7 @@ let pinnedSet = new Set();
 const chartOn = (sec, col) => charts.some(x => x.section === sec && x.col === col && !x.hidden);
 const totalOf = (sec, col) => { const t = totals.find(x => x.section === sec && x.col === col); return t ? t.mode : null; };
 function saveRules(){
-  try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); localStorage.setItem('json-lens-refs-v1', JSON.stringify(refs)); localStorage.setItem('json-lens-charts-v1', JSON.stringify(charts)); localStorage.setItem('json-lens-pins-v1', JSON.stringify(pins)); localStorage.setItem('json-lens-cols-v1', JSON.stringify(colOrders)); } catch(e){}
+  try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); localStorage.setItem('json-lens-refs-v1', JSON.stringify(refs)); localStorage.setItem('json-lens-charts-v1', JSON.stringify(charts)); localStorage.setItem('json-lens-pins-v1', JSON.stringify(pins)); localStorage.setItem('json-lens-cols-v1', JSON.stringify(colOrders)); localStorage.setItem('json-lens-names-v1', JSON.stringify(names)); } catch(e){}
 }
 const rulesOf = (sec, col) => rules.filter(r => r.section === sec && r.col === col);
 // "*" as a column means every column in the section; "*" as a section means every section in the file
@@ -575,6 +582,19 @@ function build(value, fallbackLabel, jpath, arr, idx, key, depth){
   // position in the file, shown while a section is sorted
   node.children.forEach((c, i) => { c.parent = node; c.pos = i + 1; });
   return node;
+}
+// Name a row by another column: its value moves into the Name column, and the old name field becomes a normal column.
+function renameRows(n, col){
+  const v = n.fields[col];
+  if (!n.prim && v !== undefined && v !== null && v !== ''){
+    const fields = {};
+    if (n.labKey && n.src && Object.prototype.hasOwnProperty.call(n.src, n.labKey)) fields[n.labKey] = n.src[n.labKey];
+    for (const [k, x] of Object.entries(n.fields)) if (k !== col) fields[k] = x;
+    n.fields = fields;
+    n.label = rawText(v); n.autoLabel = false; n.namedBy = col;
+    n.labKey = !col.includes('.') && n.src && !Array.isArray(n.src) && Object.prototype.hasOwnProperty.call(n.src, col) ? col : null;
+  }
+  n.children.forEach(c => renameRows(c, col));
 }
 function collectColumns(node, cols){
   for (const k of Object.keys(node.fields)) if (!cols.includes(k)) cols.push(k);
@@ -753,7 +773,8 @@ function sectionHtml(s){
       const label = [rs.length ? dots + rs.length : '', tm ? TOTAL_MARK[tm] : '', rf ? '→' : ''].filter(Boolean).join(' ') || '◧';
       rb = `<button class="rb${rs.length || tm || rf ? ' has' : ''}" data-rules="${esc(rk)}" data-rcol="${esc(c)}" aria-label="Rules for ${esc(colName(c))}${rs.length ? ', ' + rs.length + ' set' : ''}${tm ? ', folders show ' + TOTAL_MODES[tm] : ''}" title="Rules for this column">${label}</button>`;
     }
-    return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span>${rb}</div>`;
+    const byNote = c === '__label' && namedBy(rk) ? `<button class="namedby" data-unname="${esc(rk)}" title="Rows are named by ${esc(prettyName(namedBy(rk)))}. Click to go back to their own names.">by ${esc(prettyName(namedBy(rk)))} ✕</button>` : '';
+    return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}${byNote}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span>${rb}</div>`;
   };
   const n = s.cols.length + 1;
   const flat = !node.children.some(c => c.children.length);
@@ -1000,6 +1021,7 @@ function model(){
       t.children.push({ label: k, path: 'kv:' + t.jpath + '.' + k, jpath: `${t.jpath}.${k}`, parent: t, pos: t.children.length + 1, value: v, fields: { value: v }, fieldSrc: { value: [t.src, k] }, children: [], childArr: null, labKey: null, src: t.src, keyRow: true });
     t.fields = {};
   }
+  for (const t of tops){ const by = namedBy(t.jpath); if (by) t.children.forEach(c => renameRows(c, by)); }
   sections = tops.map(node => ({ node, cols: orderCols(node.jpath, node.children.reduce((cols, c) => collectColumns(c, cols), [])) }));
   allColumns = [...new Set(sections.flatMap(s => s.cols))];
   columnTypes = {};
@@ -1186,7 +1208,9 @@ function drawPop(msg){
       <option value="">Use a template…</option>
       <optgroup label="Fits this column">${fits.map(x => `<option value="b${x.i}">${esc(x.t.name)}</option>`).join('')}</optgroup>
     </select>
-    ${col !== '*' && sec !== '*' ? `<label class="fold">Values come from
+    ${col !== '*' && sec !== '*' ? `<label class="check-row"><input type="checkbox" data-labelby> Use as row names</label>
+      <p class="hint" style="margin:-2px 0 10px">Shows this value in the Name column for every row in the section, pinned on the left. The file doesn't change.</p>
+      <label class="fold">Values come from
       <select data-ref aria-label="Values come from">${[['', 'Any value'], ...sections.map(x => [x.node.jpath, x.node.label])].map(([k, v]) => `<option value="${esc(k)}"${(refOf(sec, col) || '') === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
       ${refOf(sec, col) ? `<p class="hint" style="margin:-4px 0 10px">Edits pick from ${esc(secLabel(refOf(sec, col)))}. Values that aren't a row there are underlined in red and count as warnings.${badCount(sec, col) ? ` ${badCount(sec, col)} right now.` : ''}</p>` : ''}` : ''}
     ${col !== '*' && sec !== '*' && columnTypes[col] === 'number' ? `<label class="fold">Total
@@ -1222,6 +1246,12 @@ function replaceColumnRules(sec, col, list){
 }
 document.addEventListener('input', e => {
   if (!pop || !pop.el.contains(e.target)) return;
+  if (e.target.hasAttribute('data-labelby')){
+    names = names.filter(t => t.section !== pop.sec);
+    if (e.target.checked) names.push({ section: pop.sec, col: pop.col });
+    closeRules(); saveRules(); model(); refresh(); renderRules();
+    return;
+  }
   if (e.target.hasAttribute('data-ref')){
     refs = refs.filter(t => !(t.section === pop.sec && t.col === pop.col));
     if (e.target.value) refs.push({ section: pop.sec, col: pop.col, target: e.target.value });
@@ -1300,7 +1330,7 @@ document.getElementById('ruleFile').onchange = e => {
   fr.readAsText(f);
 };
 // a rules file: named *.tunebook.json, or an object holding only Tunebook's own keys
-const RULE_KEYS = ['rules', 'folders', 'references', 'charts', 'pins', 'columns'];
+const RULE_KEYS = ['rules', 'folders', 'references', 'charts', 'pins', 'columns', 'names'];
 function isRulesFile(name, text){
   if (/\.tunebook\.json$/i.test(name)) return true;
   try { const j = JSON.parse(text); return !!j && !Array.isArray(j) && typeof j === 'object' && Array.isArray(j.rules) && Object.keys(j).every(k => RULE_KEYS.includes(k)); } catch(e){ return false; }
@@ -1332,6 +1362,7 @@ function applyRulesText(text, fileName){
     charts = ch;
     try { const j = JSON.parse(fr.result); pins = j && Array.isArray(j.pins) ? j.pins.filter(t => t && typeof t.section === 'string' && Array.isArray(t.path)) : []; } catch(e){}
     try { const j = JSON.parse(fr.result); colOrders = j && Array.isArray(j.columns) ? j.columns.filter(t => t && typeof t.section === 'string' && Array.isArray(t.order)) : []; } catch(e){}
+    try { const j = JSON.parse(fr.result); names = j && Array.isArray(j.names) ? j.names.filter(t => t && typeof t.section === 'string' && typeof t.col === 'string') : []; } catch(e){}
     model();
     saveRules(); refresh(); renderRules();
     document.getElementById('sideMsg').textContent = `Loaded ${next.length} rule${next.length === 1 ? '' : 's'} from ${f.name}.`;
@@ -1381,7 +1412,7 @@ document.getElementById('fileRules').onclick = e => openRules('*', '*', e.curren
     armed = 0; btn.textContent = 'Forget saved settings'; btn.classList.remove('danger');
     try { Object.keys(localStorage).filter(k => k.startsWith('json-lens-')).forEach(k => localStorage.removeItem(k)); } catch(e){}
     // back to how a fresh browser starts; nothing is written until you change something
-    rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); charts = DEFAULT_CHARTS.map(t => ({...t})); pins = []; colOrders = []; if (root) model();
+    rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); charts = DEFAULT_CHARTS.map(t => ({...t})); pins = []; colOrders = []; names = []; if (root) model();
     theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; setTheme(theme);
     refresh(); renderRules();
     document.getElementById('sideMsg').textContent = 'Forgot everything saved in this browser. Settings are back to how a new visit starts. Your open file is untouched.';
@@ -1389,7 +1420,7 @@ document.getElementById('fileRules').onclick = e => openRules('*', '*', e.curren
 }
 document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); charts = DEFAULT_CHARTS.map(t => ({...t})); saveRules(); refresh(); renderRules(); document.getElementById('sideMsg').textContent = 'Rules reset to the defaults.'; };
 document.getElementById('loadAllRules').onclick = () => document.getElementById('ruleFile').click();
-const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals, references: refs, charts, pins, columns: colOrders }, null, 2) + '\n';
+const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals, references: refs, charts, pins, columns: colOrders, names }, null, 2) + '\n';
 document.getElementById('saveAllRules').onclick = async () => {
   const base = (currentName || 'data').replace(/\.json$/i, '');
   const ok = await saveFile(base + '.tunebook.json', allRulesText());
@@ -1423,6 +1454,8 @@ document.getElementById('tableWrap').addEventListener('click', e => {
   if (e.target.closest('.footsel')) return;
   const rb0 = e.target.closest('[data-rules]');
   if (rb0){ e.stopPropagation(); openRules(rb0.dataset.rules, rb0.dataset.rcol, rb0); return; }
+  const un = e.target.closest('[data-unname]');
+  if (un){ names = names.filter(t => t.section !== un.dataset.unname); saveRules(); model(); refresh(); renderRules(); return; }
   const rc = e.target.closest('[data-resetcols]');
   if (rc){ colOrders = colOrders.filter(x => x.section !== rc.dataset.resetcols); saveRules(); model(); refresh(); return; }
   const sec = e.target.closest('.sectitle');
