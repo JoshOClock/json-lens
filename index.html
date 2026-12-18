@@ -162,6 +162,14 @@ button:disabled{opacity:.45;cursor:default}
 .row.drop-into,.group.drop-into,.sectitle.drop-into{outline:2px dashed var(--accent);outline-offset:-2px}
 .tog{width:22px;height:22px;margin-left:-3px;display:inline-flex;align-items:center;justify-content:center;color:var(--dim);cursor:pointer;flex:none;border-radius:4px}
 .tog svg{width:16px;height:16px;transition:transform .12s}.tog.open svg{transform:rotate(90deg)}
+.pinbtn{display:inline-flex;align-items:center;gap:4px;margin-left:6px;height:20px;padding:0 5px;font-size:11px;background:transparent;border:1px solid transparent;color:var(--faint);opacity:0}
+.pinbtn svg,.pinmark svg{width:12px;height:12px}
+.row:hover .pinbtn,.pinbtn:focus-visible{opacity:1}.pinbtn:hover{border-color:var(--line);color:var(--text)}
+.pinbtn.on{opacity:1;color:var(--info-ink);background:var(--info-bg);border-color:var(--info-line)}
+@media (pointer:coarse){ .pinbtn{opacity:.7;height:26px} }
+.pinmark{display:inline-flex;color:var(--info-ink);margin-right:-2px}
+.section.pinned .sectitle{box-shadow:inset 3px 0 0 var(--accent)}
+.unpin{margin-left:6px;padding:1px 8px;font-size:12px}
 .tog:hover{color:var(--text);background:var(--row-hover)}
 @media (pointer:coarse){ .tog{width:28px;height:28px}.tog svg{width:18px;height:18px} }
 .icon{flex:none;width:14px;height:14px}
@@ -365,10 +373,26 @@ let refs = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-r
 const refOf = (sec, col) => { const t = refs.find(x => x.section === sec && x.col === col); return t ? t.target : null; };
 const DEFAULT_CHARTS = [{ section:'$.characters', col:'hp', type:'bar' }, { section:'$.characters', col:'attack', type:'scatter', vs:'defense' }, { section:'$.worlds', col:'goldReward', type:'column', vs:'difficulty' }];
 let charts = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-charts-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_CHARTS.map(t => ({...t})); })();
+// Pins: a folder row shown as its own section at the top. Stored by row names from its section down.
+let pins = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-pins-v1')); if (Array.isArray(t)) return t; } catch(e){} return []; })();
+const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.2 1.8l4 4-1.4.6-2.4 2.4.3 3.1-1.3 1.3-2.6-2.6-3.6 3.6-.9-.9 3.6-3.6-2.6-2.6 1.3-1.3 3.1.3 2.4-2.4z" fill="currentColor"/></svg>';
+function pinViews(){
+  const out = [];
+  pins.forEach((p, i) => {
+    const owner = sections.find(x => x.node.jpath === p.section); if (!owner) return;
+    let n = owner.node; const names = [];
+    for (const name of p.path){ n = n.children.find(k => k.label === name && k.children.length); if (!n) return; names.push(n.label + (n.flatKey ? ' › ' + prettyName(n.flatKey) : '')); }
+    if (n === owner.node) return;
+    out.push({ node: n, cols: n.children.reduce((cols, c) => collectColumns(c, cols), []), key: p.section, ckey: 'pin:' + p.section + '/' + p.path.join('/'), pinTitle: names.join(' › '), pinIdx: i, pinned: true });
+  });
+  return out;
+}
+function pinPathOf(node){ const sec = sectionOf(node); if (!sec) return null; const path = []; for (let p = node; p && p !== sec; p = p.parent) path.unshift(p.label); return { section: sec.jpath, path }; }
+let pinnedSet = new Set();
 const chartOn = (sec, col) => charts.some(x => x.section === sec && x.col === col && !x.hidden);
 const totalOf = (sec, col) => { const t = totals.find(x => x.section === sec && x.col === col); return t ? t.mode : null; };
 function saveRules(){
-  try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); localStorage.setItem('json-lens-refs-v1', JSON.stringify(refs)); localStorage.setItem('json-lens-charts-v1', JSON.stringify(charts)); } catch(e){}
+  try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); localStorage.setItem('json-lens-refs-v1', JSON.stringify(refs)); localStorage.setItem('json-lens-charts-v1', JSON.stringify(charts)); localStorage.setItem('json-lens-pins-v1', JSON.stringify(pins)); } catch(e){}
 }
 const rulesOf = (sec, col) => rules.filter(r => r.section === sec && r.col === col);
 // "*" as a column means every column in the section; "*" as a section means every section in the file
@@ -584,6 +608,8 @@ function render(){
   let html = '';
   const info = Object.entries(root.fields);
   if (info.length && !query) html += '<div class="kv">' + info.map(([k, v]) => `<span>${esc(prettyName(k))}<b>${esc(fmtCell(v, k))}</b></span>`).join('') + '</div>';
+  const views = pinViews(); pinnedSet = new Set(views.map(v => v.node.path));
+  for (const v of views) html += sectionHtml(v);
   for (const s of sections) html += sectionHtml(s);
   wrap.innerHTML = html || '<div class="empty-state">Nothing matches.</div>';
 }
@@ -603,7 +629,10 @@ function sectionHtml(s){
   const note = sort.col
     ? `<span class="sortnote">Sorted by ${esc(colName(sort.col))}, ${sort.dir > 0 ? 'low to high' : 'high to low'}. File order unchanged.<button data-reset="${esc(node.path)}">Back to file order</button></span>`
     : '';
-  let html = `<div class="section"><div class="sectitle" data-sec="${esc(node.path)}" data-jpath="${esc(node.jpath)}"><span class="tog${closed ? '' : ' open'}">${CHEV}</span><h2>${esc(node.label)}</h2><span class="count">${node.children.length}</span>${warn}${secRulesBtn(node.jpath)}${note}</div>`;
+  const rk = s.key || node.jpath;
+  const title = s.pinned ? `<span class="pinmark" aria-hidden="true">${PIN}</span><h2>${esc(s.pinTitle)}</h2>` : `<h2>${esc(node.label)}</h2>`;
+  const unpin = s.pinned ? `<button class="unpin" data-unpin="${s.pinIdx}" title="Unpin and show these rows back in ${esc(secLabel(s.key))}">Unpin</button>` : secRulesBtn(rk);
+  let html = `<div class="section${s.pinned ? ' pinned' : ''}"><div class="sectitle" data-sec="${esc(node.path)}" data-jpath="${esc(node.jpath)}"><span class="tog${closed ? '' : ' open'}">${CHEV}</span>${title}<span class="count">${node.children.length}</span>${warn}${unpin}${note}</div>`;
   if (closed) return html + '</div>';
   const head = c => {
     const on = sort.col === c;
@@ -612,12 +641,12 @@ function sectionHtml(s){
     const tip = c === '__label' ? 'Click to sort. Sorting doesn\'t change the file.' : 'Click to sort (doesn\'t change the file). Double-click to rename this field.';
     let rb = '';
     if (c !== '__label'){
-      const rs = rulesOf(node.jpath, c);
+      const rs = rulesOf(rk, c);
       const dots = [...new Set(rs.map(r => r.color))].slice(0, 3).map(x => `<span class="dot ${x}"></span>`).join('');
-      const tm = totalOf(node.jpath, c);
-      const rf = refOf(node.jpath, c);
+      const tm = totalOf(rk, c);
+      const rf = refOf(rk, c);
       const label = [rs.length ? dots + rs.length : '', tm ? TOTAL_MARK[tm] : '', rf ? '→' : ''].filter(Boolean).join(' ') || '◧';
-      rb = `<button class="rb${rs.length || tm || rf ? ' has' : ''}" data-rules="${esc(node.jpath)}" data-rcol="${esc(c)}" aria-label="Rules for ${esc(colName(c))}${rs.length ? ', ' + rs.length + ' set' : ''}${tm ? ', folders show ' + TOTAL_MODES[tm] : ''}" title="Rules for this column">${label}</button>`;
+      rb = `<button class="rb${rs.length || tm || rf ? ' has' : ''}" data-rules="${esc(rk)}" data-rcol="${esc(c)}" aria-label="Rules for ${esc(colName(c))}${rs.length ? ', ' + rs.length + ' set' : ''}${tm ? ', folders show ' + TOTAL_MODES[tm] : ''}" title="Rules for this column">${label}</button>`;
     }
     return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span>${rb}</div>`;
   };
@@ -627,8 +656,9 @@ function sectionHtml(s){
   let stripe = 0;
   const walk = (nd, depth) => {
     if (!nd.visible) return '';
-    const open = nd.children.length > 0 && (expanded.has(nd.path) || (query && nd.childVisible));
-    const row = rowHtml(nd, depth, s.cols, !!sort.col, stripe++ % 2 === 1, open);
+    const away = !s.pinned && pinnedSet.has(nd.path);   // pinned rows show at the top instead
+    const open = !away && nd.children.length > 0 && (expanded.has(nd.path) || (query && nd.childVisible));
+    const row = rowHtml(nd, depth, s.cols, !!sort.col, stripe++ % 2 === 1, open, away);
     if (!open) return row;
     return '<div class="group" role="rowgroup">' + row + sortedChildren(nd, sort).map(c => walk(c, depth + 1)).join('') + '</div>';
   };
@@ -643,7 +673,7 @@ const STICK_TOP = TOUCH ? 76 : 70, ROW_H = 28;
 // Each number column gets a dropdown listing every total, so you can see them all before picking one.
 function ownValues(s, col){ const out = []; const walk = n => { if (!n.children.length && typeof n.fields[col] === 'number') out.push(n.fields[col]); n.children.forEach(walk); }; s.node.children.forEach(walk); return out; }
 function footHtml(s){
-  const sec = s.node.jpath;
+  const sec = s.key || s.node.jpath, csec = s.ckey || s.node.jpath;
   // nothing to total in a section with no number columns, like a plain list of names
   if (!s.cols.some(c => columnTypes[c] === 'number')) return '';
   const cells = s.cols.map(c => {
@@ -651,9 +681,9 @@ function footHtml(s){
     const mode = totalOf(sec, c), vals = ownValues(s, c);
     const opt = (k, label) => `<option value="${k}"${(mode || '') === k ? ' selected' : ''}>${label}</option>`;
     const opts = opt('', 'none') + Object.keys(TOTAL_MODES).map(k => { const v = summarize(vals, k); return opt(k, `${TOTAL_MARK[k]} ${v === undefined ? '' : esc(fmtCell(v, c))}`); }).join('');
-    const charted = chartOn(sec, c);
+    const charted = chartOn(csec, c);
     return `<div class="cell num foot-cell" role="cell">
-      <button class="chartbtn${charted ? ' on' : ''}" data-chart="${esc(sec)}" data-ccol="${esc(c)}" aria-pressed="${charted}" aria-label="Chart ${esc(prettyName(c))}" title="Chart this column below the section"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="8" width="3" height="6" rx="1"/><rect x="6.5" y="4" width="3" height="10" rx="1"/><rect x="11" y="6" width="3" height="8" rx="1"/></svg></button>
+      <button class="chartbtn${charted ? ' on' : ''}" data-chart="${esc(csec)}" data-ccol="${esc(c)}" aria-pressed="${charted}" aria-label="Chart ${esc(prettyName(c))}" title="Chart this column below the section"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="8" width="3" height="6" rx="1"/><rect x="6.5" y="4" width="3" height="10" rx="1"/><rect x="11" y="6" width="3" height="8" rx="1"/></svg></button>
       <select class="footsel${mode ? ' set' : ''}" data-fsec="${esc(sec)}" data-fcol="${esc(c)}" aria-label="Total for ${esc(prettyName(c))}">${opts}</select></div>`;
   }).join('');
   return `<div class="row foot" role="row"><div class="cell handle" role="cell"></div><div class="cell" role="cell">Total</div>${cells}</div>`;
@@ -737,7 +767,7 @@ function chartBody(type, pts, c, vs, single){
   return legend + `<svg class="csvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(prettyName(c))}${vs ? ' and ' + esc(prettyName(vs)) : ''} by row">${grid(max, y, indexed)}<line class="ca" x1="${L}" x2="${W - R}" y1="${T + ph}" y2="${T + ph}"/>${marks}${labels}</svg>`;
 }
 function chartsHtml(s){
-  const sec = s.node.jpath, cols = s.cols.filter(c => chartOn(sec, c) && columnTypes[c] === 'number');
+  const sec = s.ckey || s.node.jpath, tsec = s.key || s.node.jpath, cols = s.cols.filter(c => chartOn(sec, c) && columnTypes[c] === 'number');
   if (!cols.length) return '';
   const sort = sorts[s.node.path];
   // rows at each depth, in table order: level 1 is the section's rows, level 2 the rows inside them, and so on
@@ -773,7 +803,7 @@ function chartsHtml(s){
     const vs = ch.vs && ch.vs !== c && numCols.includes(ch.vs) ? ch.vs : undefined;
     const pts = rows.map(n => ({ n, v: num(n, c), b: vs ? num(n, vs) : undefined })).filter(p => p.v !== undefined || p.b !== undefined);
     const CAP = 200, shown = pts.slice(0, CAP);
-    const mode = totalOf(sec, c);
+    const mode = totalOf(tsec, c);
     const folders = s.node.children.some(n => n.children.length);
     const note = folders && mode && rows.some(n => n.children.length) ? ` · folders show ${TOTAL_MODES[mode].toLowerCase()}` : '';
     const typeSel = `<select class="csel" data-ctype="${esc(sec)}" data-ccol="${esc(c)}" aria-label="Chart type">${Object.entries(CHART_TYPES).map(([k, l]) => `<option value="${k}"${k === type ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -786,8 +816,10 @@ function chartsHtml(s){
   }).join('') + '</div>';
 }
 const CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-function rowHtml(node, depth, cols, sorted, odd, open){
+function rowHtml(node, depth, cols, sorted, odd, open, away){
   const hasKids = node.children.length > 0;
+  const pinBtn = !hasKids ? '' : away ? `<button class="pinbtn on" data-gopin="${esc(node.path)}" title="Pinned at the top. Click to go there.">${PIN} Pinned</button>`
+    : `<button class="pinbtn" data-pin="${esc(node.path)}" title="Pin: show these rows as their own section at the top" aria-label="Pin ${esc(node.label)}">${PIN}</button>`;
   const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s)">${node.warn}</span>` : '';
   // always rendered so the column keeps its width; only visible while sorted
   const pos = `<span class="pos${sorted ? '' : ' off'}" title="Position in the file"${sorted ? '' : ' aria-hidden="true"'}>#${node.pos}</span>`;
@@ -801,7 +833,7 @@ function rowHtml(node, depth, cols, sorted, odd, open){
     ? `<div role="cell" class="cell handle"><span class="grip" data-drag="${esc(node.path)}" title="Drag to move. Alt+Up/Down moves it within its list." aria-label="Move ${esc(node.label)}">⠿</span></div>`
     : '<div role="cell" class="cell handle"></div>';
   let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" data-jpath="${esc(node.jpath)}" title="${esc(node.jpath)}">${grip}<div class="cell${mark('__label')}" role="cell" data-col="__label"${node.labKey ? ` data-ref="${esc(node.path)}|__label"` : ''}><div class="name" style="padding-left:${depth * 18}px">`
-    + `${pos}<span class="tog${open ? ' open' : ''}" data-tog="1">${hasKids ? CHEV : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}</div></div>`;
+    + `${pos}<span class="tog${open ? ' open' : ''}"${away ? '' : ' data-tog="1"'}>${hasKids && !away ? CHEV : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}${pinBtn}</div></div>`;
   for (const c of cols){
     const cell = node.vals[c];
     const k = ['cell'];
@@ -1135,6 +1167,7 @@ document.getElementById('ruleFile').onchange = e => {
     let ch = [];
     try { const j = JSON.parse(fr.result); if (j && Array.isArray(j.charts)) ch = j.charts.filter(t => t && typeof t.col === 'string' && typeof t.section === 'string'); } catch(e){}
     charts = ch;
+    try { const j = JSON.parse(fr.result); pins = j && Array.isArray(j.pins) ? j.pins.filter(t => t && typeof t.section === 'string' && Array.isArray(t.path)) : []; } catch(e){}
     saveRules(); refresh(); renderRules();
     document.getElementById('sideMsg').textContent = `Loaded ${next.length} rule${next.length === 1 ? '' : 's'} from ${f.name}.`;
   };
@@ -1178,7 +1211,7 @@ document.getElementById('ruleSummary').addEventListener('click', e => {
 document.getElementById('fileRules').onclick = e => openRules('*', '*', e.currentTarget);
 document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); charts = DEFAULT_CHARTS.map(t => ({...t})); saveRules(); refresh(); renderRules(); document.getElementById('sideMsg').textContent = 'Rules reset to the defaults.'; };
 document.getElementById('loadAllRules').onclick = () => document.getElementById('ruleFile').click();
-const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals, references: refs, charts }, null, 2) + '\n';
+const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals, references: refs, charts, pins }, null, 2) + '\n';
 document.getElementById('saveAllRules').onclick = async () => {
   const base = (currentName || 'data').replace(/\.json$/i, '');
   const ok = await saveFile(base + '.tunebook.json', allRulesText());
@@ -1189,6 +1222,12 @@ document.getElementById('saveAllRules').onclick = async () => {
 document.getElementById('tableWrap').addEventListener('click', e => {
   const reset = e.target.closest('[data-reset]');
   if (reset){ delete sorts[reset.dataset.reset]; render(); return; }
+  const pb = e.target.closest('[data-pin]');
+  if (pb){ const n = byPath.get(pb.dataset.pin), p = n && pinPathOf(n); if (p && !pins.some(x => x.section === p.section && x.path.join('\u0000') === p.path.join('\u0000'))) pins.push(p); saveRules(); render(); wrapEl.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  const ub = e.target.closest('[data-unpin]');
+  if (ub){ pins.splice(+ub.dataset.unpin, 1); saveRules(); render(); return; }
+  const gb = e.target.closest('[data-gopin]');
+  if (gb){ const t = [...wrapEl.querySelectorAll('.section.pinned .sectitle')].find(x => x.dataset.sec === gb.dataset.gopin); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   const cb = e.target.closest('[data-chart]');
   if (cb){
     const sec = cb.dataset.chart, col = cb.dataset.ccol;
