@@ -147,7 +147,7 @@ button:disabled{opacity:.45;cursor:default}
 .jump:hover,.refs:hover{background:var(--info-bg2)}
 @keyframes flash{from{background:var(--flash)}to{background:var(--sel)}}
 .row.flash{animation:flash .9s ease-out}
-.cell.handle{position:sticky;left:0;z-index:1;padding:0;display:flex;align-items:center;justify-content:center;background:inherit}
+.cell.handle{position:sticky;left:0;z-index:1;padding:0 0 0 2px;display:flex;align-items:center;justify-content:flex-start;gap:0;background:inherit}
 .row.head .cell.handle{background:var(--panel)}
 .grip{cursor:grab;color:var(--faint);font-size:15px;line-height:1;padding:4px 7px;border-radius:4px;user-select:none;touch-action:none}
 .row:hover .grip{color:var(--text);background:var(--btn-hover)}
@@ -162,11 +162,12 @@ button:disabled{opacity:.45;cursor:default}
 .row.drop-into,.group.drop-into,.sectitle.drop-into{outline:2px dashed var(--accent);outline-offset:-2px}
 .tog{width:22px;height:22px;margin-left:-3px;display:inline-flex;align-items:center;justify-content:center;color:var(--dim);cursor:pointer;flex:none;border-radius:4px}
 .tog svg{width:16px;height:16px;transition:transform .12s}.tog.open svg{transform:rotate(90deg)}
-.pinbtn{display:inline-flex;align-items:center;gap:4px;margin-left:6px;height:20px;padding:0 5px;font-size:11px;background:transparent;border:1px solid transparent;color:var(--faint);opacity:0}
+.grip-sp{width:29px;flex:none}
+.pinbtn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;background:transparent;border:1px solid transparent;border-radius:4px;color:var(--faint);opacity:0;flex:none}
 .pinbtn svg,.pinmark svg{width:12px;height:12px}
 .row:hover .pinbtn,.pinbtn:focus-visible{opacity:1}.pinbtn:hover{border-color:var(--line);color:var(--text)}
 .pinbtn.on{opacity:1;color:var(--info-ink);background:var(--info-bg);border-color:var(--info-line)}
-@media (pointer:coarse){ .pinbtn{opacity:.7;height:26px} }
+@media (pointer:coarse){ .pinbtn{opacity:.7;width:24px;height:24px} }
 .pinmark{display:inline-flex;color:var(--info-ink);margin-right:-2px}
 .section.pinned .sectitle{box-shadow:inset 3px 0 0 var(--accent)}
 .unpin{margin-left:6px;padding:1px 8px;font-size:12px}
@@ -651,7 +652,7 @@ function sectionHtml(s){
     return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span>${rb}</div>`;
   };
   const n = s.cols.length + 1;
-  html += `<div class="grid" role="table" style="grid-template-columns:32px ${n > 1 ? `repeat(${n - 1}, max-content) ` : ''}minmax(max-content, 1fr)">`;
+  html += `<div class="grid" role="table" style="grid-template-columns:52px ${n > 1 ? `repeat(${n - 1}, max-content) ` : ''}minmax(max-content, 1fr)">`;
   html += '<div class="row head" role="row"><div class="cell handle" role="columnheader" aria-label="Move"></div>' + head('__label') + s.cols.map(head).join('') + '</div>';
   let stripe = 0;
   const walk = (nd, depth) => {
@@ -818,7 +819,7 @@ function chartsHtml(s){
 const CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function rowHtml(node, depth, cols, sorted, odd, open, away){
   const hasKids = node.children.length > 0;
-  const pinBtn = !hasKids ? '' : away ? `<button class="pinbtn on" data-gopin="${esc(node.path)}" title="Pinned at the top. Click to go there.">${PIN} Pinned</button>`
+  const pinBtn = !hasKids ? '' : away ? `<button class="pinbtn on" data-gopin="${esc(node.path)}" title="Pinned at the top. Click to go there." aria-label="${esc(node.label)} is pinned, go to it">${PIN}</button>`
     : `<button class="pinbtn" data-pin="${esc(node.path)}" title="Pin: show these rows as their own section at the top" aria-label="Pin ${esc(node.label)}">${PIN}</button>`;
   const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s)">${node.warn}</span>` : '';
   // always rendered so the column keeps its width; only visible while sorted
@@ -830,10 +831,10 @@ function rowHtml(node, depth, cols, sorted, odd, open, away){
   const mark = c => (selCell && selCell.path === node.path && selCell.col === c ? ' cur' : '') + (editedKeys.has(node.path + '|' + c) ? ' edited' : '');
   // drag handle first, pinned to the left edge so it stays reachable when the table scrolls sideways
   const grip = node.arr && node.value && typeof node.value === 'object'
-    ? `<div role="cell" class="cell handle"><span class="grip" data-drag="${esc(node.path)}" title="Drag to move. Alt+Up/Down moves it within its list." aria-label="Move ${esc(node.label)}">⠿</span></div>`
-    : '<div role="cell" class="cell handle"></div>';
+    ? `<div role="cell" class="cell handle"><span class="grip" data-drag="${esc(node.path)}" title="Drag to move. Alt+Up/Down moves it within its list." aria-label="Move ${esc(node.label)}">⠿</span>${pinBtn}</div>`
+    : `<div role="cell" class="cell handle"><span class="grip-sp"></span>${pinBtn}</div>`;
   let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" data-jpath="${esc(node.jpath)}" title="${esc(node.jpath)}">${grip}<div class="cell${mark('__label')}" role="cell" data-col="__label"${node.labKey ? ` data-ref="${esc(node.path)}|__label"` : ''}><div class="name" style="padding-left:${depth * 18}px">`
-    + `${pos}<span class="tog${open ? ' open' : ''}"${away ? '' : ' data-tog="1"'}>${hasKids && !away ? CHEV : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}${pinBtn}</div></div>`;
+    + `${pos}<span class="tog${open ? ' open' : ''}"${away ? '' : ' data-tog="1"'}>${hasKids && !away ? CHEV : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}</div></div>`;
   for (const c of cols){
     const cell = node.vals[c];
     const k = ['cell'];
