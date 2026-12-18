@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f6fe8'/%3E%3Cpath d='M8 10h16M8 16h16M8 22h10' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Tunebook","url":"https://tunebook.pages.dev/","applicationCategory":"DeveloperApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"JSON viewer and editor that shows JSON as sortable, editable tables with highlight rules, totals and charts. Runs in the browser."}</script>
-<meta name="claude:search" content="Tunebook is a JSON viewer and editor for game data that shows any JSON file as expandable tables, with a Lens button that switches between the table and the raw JSON, one per section, each with its own pinned column headers you can click to sort, spreadsheet-style cell editing with undo, and highlight rules. Drop a JSON file or load a sample of game data with heroes, worlds and items. Similar to a file explorer crossed with Excel conditional formatting.">
+<meta name="claude:search" content="Tunebook is a JSON viewer and editor for game data that shows any JSON file as expandable tables, with a JSON / Table switch between the raw JSON and the table, one per section, each with its own pinned column headers you can click to sort, spreadsheet-style cell editing with undo, and highlight rules. Drop a JSON file or load a sample of game data with heroes, worlds and items. Similar to a file explorer crossed with Excel conditional formatting.">
 <style>
 :root{color-scheme:dark;--gap-bg:#22314f55;--info-ink:#9ec1ff;--info-line:#34508a;--info-bg:#22314f;--faint:#6f7177;--card:#222326;--btn-hover:#3d4046;--info-bg2:#2c3e63;--shadow:rgba(0,0,0,.55);--btn:#34363b;--input:#1b1c1f;--chip:#2c2d31;--warn-ink:#ffc078;--warn-bg:#4a3213;--warn-line:#7a5520;--code-ink:#c9cbd1;--code-bg:#1a1b1e;--j-s:#b5e39a;--j-n:#f8c27a;--j-b:#d8a6f5;--j-null:#8a8f98;--info-ink2:#cfe0ff;--row-line:#303136;--row-hover:#34363c;--head-hover:#2e3035;--stick:#303238;--input-strong:#14151a;--flash:#4a5f8f;--ghost:#3a4560;--warn-badge:#5a3a12;--card-hover:#2a2c31;--pop-line:#4a4c53;--paste-bg:#15161a;--paste-ink:#d7d9de;
   
@@ -59,9 +59,11 @@ button:disabled{opacity:.45;cursor:default}
 .jk{color:var(--info-ink)}.j-s{color:var(--j-s)}.j-n{color:var(--j-n)}.j-b{color:var(--j-b)}.j-null{color:var(--j-null)}
 .jsonview .jv.edited{text-decoration:underline 2px var(--orange);text-underline-offset:3px}
 .jsonview .c-red,.jsonview .c-orange,.jsonview .c-yellow,.jsonview .c-purple,.jsonview .c-blue,.jsonview .c-gray,.jsonview .c-green{font-weight:600}
-.lens{display:flex;align-items:center;gap:6px;font-weight:600}
-.lens[aria-pressed=true]{background:var(--info-bg);border-color:var(--info-line);color:var(--info-ink2)}
+.lens{display:flex;align-items:center;gap:2px;padding:2px;font-weight:600}
+.lens .seg{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:6px;color:var(--dim)}
 .lens svg{width:16px;height:16px}
+.lens[aria-pressed=true] .seg-table,.lens[aria-pressed=false] .seg-json{background:var(--info-bg);color:var(--info-ink2);box-shadow:0 0 0 1px var(--info-line)}
+.lens:disabled .seg-table{opacity:.5}
 
 /* one block per section: its title and its column headers stay pinned while you scroll through it */
 .section{margin-bottom:18px}
@@ -253,7 +255,7 @@ button:disabled{opacity:.45;cursor:default}
 @media (max-height:640px), (max-width:600px){ .splash .about ul{display:none} }
 .splash .check{margin-right:auto;color:var(--dim);font-size:13px}
 .splash .check.ok{color:var(--green)}.splash .check.err{color:var(--red)}
-.lens.ready{animation:pulse 1.6s ease-in-out infinite;background:var(--accent);border-color:var(--accent);color:#fff}
+.lens.ready .seg-table{animation:pulse 1.6s ease-in-out infinite;background:var(--accent);color:#fff;box-shadow:none}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(76,141,255,.55)}50%{box-shadow:0 0 0 8px rgba(76,141,255,0)}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
@@ -262,8 +264,8 @@ button:disabled{opacity:.45;cursor:default}
 <div class="app">
   <div class="bar">
     <h1>Tunebook</h1>
-    <button id="lensBtn" class="lens" aria-pressed="true" disabled title="Switch between the table and the raw JSON">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>Lens</button>
+    <button id="lensBtn" class="lens" aria-pressed="true" disabled aria-label="Table view" title="Switch between the raw JSON and the table">
+      <span class="seg seg-json"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4c-2 0-3 1-3 3v2c0 1.5-1 2.5-2 3 1 .5 2 1.5 2 3v2c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2c0 1.5 1 2.5 2 3-1 .5-2 1.5-2 3v2c0 2-1 3-3 3"/></svg>JSON</span><span class="seg seg-table"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg>Table</span></button>
     <span class="file" id="fileName">No file loaded</span>
     <span class="status" id="status" title="Sorting, searching and rules never change the file. Only cell edits do.">No changes</span>
     <input type="text" id="search" placeholder="Search" aria-label="Search">
@@ -283,7 +285,7 @@ button:disabled{opacity:.45;cursor:default}
       </div>
       <section class="splash" id="splash" aria-label="Paste JSON">
         <label class="sr" for="pasteBox">JSON to open</label>
-        <textarea id="pasteBox" spellcheck="false" placeholder="Paste JSON here, then press Lens.
+        <textarea id="pasteBox" spellcheck="false" placeholder="Paste JSON here, then press Table.
 
 Or drop a .json file anywhere on the page. Nothing leaves your browser."></textarea>
         <div class="splash-row">
@@ -320,7 +322,7 @@ Or drop a .json file anywhere on the page. Nothing leaves your browser."></texta
         <summary>How to use</summary>
         <p class="hint">Each section has a Total row at the bottom. The dropdown under a number column lists its sum, average, max and min; pick one to show it. Folder rows show the same for the rows inside them. The bar button next to it charts the column under the section.</p>
         <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. Rules with Warn checked add a count badge to the row and every folder above it.</p>
-        <p class="hint">The Lens button switches between this table and the raw JSON underneath it, opening at the same spot in the file.</p>
+        <p class="hint">The JSON / Table switch flips between this table and the raw JSON underneath it, opening at the same spot in the file.</p>
         <p class="hint">Click a column header to sort that section. Sorting is view only: the file keeps its order, and each row shows its file position while sorted. Double-click a header to rename that field in every row of the section.</p>
         <p class="hint">A value that matches the name of a row in another section becomes a link (↗). The row it points to shows ↩ with how many places use it.</p>
         <p class="hint">Drag the ⠿ handle at the start of a row to move it, within its list or into another list whose rows have mostly the same fields. Alt+Up/Down moves the selected row within its list.</p>
@@ -1839,7 +1841,7 @@ function checkPaste(){
   try {
     pasted = JSON.parse(t);
     const top = Array.isArray(pasted) ? `a list of ${pasted.length}` : isContainer(pasted) ? Object.keys(pasted).length + ' top-level fields' : 'a single value';
-    pasteCheck.textContent = sampleShown ? 'Sample game data. Press Lens to explore it, or paste your own JSON over it.' : `Valid JSON, ${top}. Press Lens.`; pasteCheck.classList.add('ok');
+    pasteCheck.textContent = sampleShown ? 'Sample game data. Press Table to explore it, or paste your own JSON over it.' : `Valid JSON, ${top}. Press Table.`; pasteCheck.classList.add('ok');
     lensReady(true);
   } catch (e){
     // point at the line the parser stopped on

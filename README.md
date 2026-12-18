@@ -8,7 +8,7 @@ It's meant for game data and tool exports: hand a JSON file to someone who doesn
 
 Live at **https://tunebook.pages.dev** (Cloudflare Pages, redeployed on every push to `main`). Or open `index.html` in a browser.
 
-Tunebook opens on the raw JSON side with sample game data already in the paste box: characters (including bosses), worlds with levels, item types and items. Press **Lens** (or Ctrl+Enter) to explore it as tables, or paste your own JSON; pasting while the sample is showing replaces it all. **Clear** empties the box. You can also drop a `.json` file anywhere on the page or click **Open a file**. **New** in the top bar goes back to an empty paste box; pressing Lens with nothing pasted returns to the open file.
+Tunebook opens on the raw JSON side with sample game data already in the paste box: characters (including bosses), worlds with levels, item types and items. Press **Table** (or Ctrl+Enter) to explore it as tables, or paste your own JSON; pasting while the sample is showing replaces it all. **Clear** empties the box. You can also drop a `.json` file anywhere on the page or click **Open a file**. **New** in the top bar goes back to an empty paste box; pressing Table with nothing pasted returns to the open file.
 
 No build step and no dependencies. It's one HTML file.
 
@@ -16,7 +16,7 @@ No build step and no dependencies. It's one HTML file.
 
 - **Light and dark.** The sun/moon button in the top bar switches themes. It starts from your system setting and remembers your choice.
 
-- **Lens.** The Lens button switches between the table and the raw JSON. Both views open at the same spot in the file. The raw view keeps rule colors and underlines edited values.
+- **JSON / Table switch.** The switch at the top flips between the raw JSON and the table. Both views open at the same spot in the file. The raw view keeps rule colors and underlines edited values.
 
 - **Tree-table.** Objects and arrays become folders. Plain values become columns. If an object has a `name`, `label`, `title` or `id`, that's used as its row label. A plain value in a list is a row named by the value, and editing the name edits the value. A single array of child objects (like `children`) shows as the folder's direct children.
 - **Sections.** Each top-level part of the file (characters, worlds, items) gets its own table with its own columns. The section title and column headers stay pinned while you scroll through that section. Plain values at the top of the file (game name, version) show above the tables.
