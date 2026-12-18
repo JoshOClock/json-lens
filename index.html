@@ -101,6 +101,8 @@ button:disabled{opacity:.45;cursor:default}
 .hexc{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
 .swatch{display:inline-block;width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.45);flex:none}
 .colorpick{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;left:0;bottom:0}
+.grid.flat .row .icon,.grid.flat .row .tog{display:none}
+.rownum{color:var(--dim);font-variant-numeric:tabular-nums}
 .apath{display:inline-flex;align-items:center;gap:5px}.ficon{width:12px;height:12px;flex:none;color:var(--dim)}
 .badit{color:var(--red);text-decoration:underline wavy var(--red);text-underline-offset:4px}
 .sep{color:var(--faint)}
@@ -508,6 +510,7 @@ const ids = new WeakMap(); let idSeq = 0;
 const uid = o => { if (!ids.has(o)) ids.set(o, 'n' + (++idSeq)); return ids.get(o); };
 // jpath is the JSON path, shown on hover. arr is the array this value sits in, when it sits in one.
 // a list of plain values (like weakTo: ["Fire", "Ice"]) or a small object of plain values (like position: {x, y})
+const colLetter = j => { let s = ''; j++; while (j > 0){ const m = (j - 1) % 26; s = String.fromCharCode(65 + m) + s; j = Math.floor((j - 1) / 26); } return s; };
 const isPlainList = v => Array.isArray(v) && v.length > 0 && v.every(x => !isContainer(x));
 const isSmallObject = v => isContainer(v) && !Array.isArray(v) && Object.keys(v).length > 0 && Object.keys(v).length <= 12 && Object.values(v).every(x => !isContainer(x) || isPlainList(x));
 function build(value, fallbackLabel, jpath, arr, idx, key, depth){
@@ -520,9 +523,21 @@ function build(value, fallbackLabel, jpath, arr, idx, key, depth){
     return { label: rawText(value), path: 'p:' + jpath, jpath, arr, idx, value, prim: true, fields: {}, children: [], childArr: null, labKey: null, src: null };
   }
   const lab = labelFor(value, fallbackLabel);
+  // a row with no name field is numbered 1, 2, 3 like a spreadsheet's row headers
+  const autoLabel = !lab.key && arr && /^\[\d+\]$/.test(String(fallbackLabel));
+  if (autoLabel) lab.text = String(idx + 1);
   const path = isContainer(value) ? uid(value) : 'p:' + jpath;
   const node = { label: lab.text, path, jpath, arr: arr || null, value, fields: {}, children: [], childArr: null, labKey: lab.key, src: (isContainer(value) && !Array.isArray(value)) ? value : null };
-  if (Array.isArray(value)){
+  if (autoLabel) node.autoLabel = true;
+  if (Array.isArray(value) && value.length && value.every(isPlainList)){
+    // a list of lists (like rows read from a CSV) is a table with columns A, B, C...
+    node.childArr = value;
+    value.forEach((rowArr, i) => {
+      const row = { label: String(i + 1), autoLabel: true, path: uid(rowArr), jpath: `${jpath}[${i}]`, arr: value, idx: i, value: rowArr, fields: {}, fieldSrc: {}, children: [], childArr: null, labKey: null, src: rowArr };
+      rowArr.forEach((cell, j) => { const col = colLetter(j); row.fields[col] = cell; row.fieldSrc[col] = [rowArr, j]; });
+      node.children.push(row);
+    });
+  } else if (Array.isArray(value)){
     node.childArr = value;
     value.forEach((v, i) => node.children.push(build(v, `[${i}]`, `${jpath}[${i}]`, value, i, key, depth + 1)));
   } else if (isContainer(value)){
@@ -699,7 +714,9 @@ function sectionHtml(s){
   const sort = sorts[node.path] || { col: null, dir: 1 };
   const closed = collapsedSections.has(node.path) && !query;
   const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s) in this section">${node.warn}</span>` : '';
-  const colName = c => c === '__label' ? 'Name' : prettyName(c);
+  const kids = node.children;
+  const firstCol = kids.length && kids.every(k => k.autoLabel) ? '#' : kids.length && kids.every(k => k.keyRow) ? 'Key' : 'Name';
+  const colName = c => c === '__label' ? firstCol : prettyName(c);
   const note = sort.col
     ? `<span class="sortnote">Sorted by ${esc(colName(sort.col))}, ${sort.dir > 0 ? 'low to high' : 'high to low'}. File order unchanged.<button data-reset="${esc(node.path)}">Back to file order</button></span>`
     : '';
@@ -727,7 +744,8 @@ function sectionHtml(s){
     return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span>${rb}</div>`;
   };
   const n = s.cols.length + 1;
-  html += `<div class="grid" role="table" style="grid-template-columns:52px ${n > 1 ? `repeat(${n - 1}, max-content) ` : ''}minmax(max-content, 1fr)">`;
+  const flat = !node.children.some(c => c.children.length);
+  html += `<div class="grid${flat ? ' flat' : ''}" role="table" style="grid-template-columns:52px ${n > 1 ? `repeat(${n - 1}, max-content) ` : ''}minmax(max-content, 1fr)">`;
   html += '<div class="row head" role="row"><div class="cell handle" role="columnheader" aria-label="Move"></div>' + head('__label') + s.cols.map(head).join('') + '</div>';
   let stripe = 0;
   const walk = (nd, depth) => {
@@ -909,11 +927,12 @@ function rowHtml(node, depth, cols, sorted, odd, open, away){
     ? `<div role="cell" class="cell handle"><span class="grip" data-drag="${esc(node.path)}" title="Drag to move. Alt+Up/Down moves it within its list." aria-label="Move ${esc(node.label)}">⠿</span>${pinBtn}</div>`
     : `<div role="cell" class="cell handle"><span class="grip-sp"></span>${pinBtn}</div>`;
   let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" data-jpath="${esc(node.jpath)}" title="${esc(node.jpath)}">${grip}<div class="cell${mark('__label')}" role="cell" data-col="__label"${node.labKey ? ` data-ref="${esc(node.path)}|__label"` : ''}><div class="name" style="padding-left:${depth * 18}px">`
-    + `${pos}<span class="tog${open ? ' open' : ''}"${away ? '' : ' data-tog="1"'}>${hasKids && !away ? CHEV : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}${away ? `<button class="refs gopin" data-gopin="${esc(node.path)}" title="Go to the pinned section" aria-label="Go to pinned ${esc(node.label)}">${PIN}<span aria-hidden="true">↑</span></button>` : ''}</div></div>`;
+    + `${pos}<span class="tog${open ? ' open' : ''}"${away ? '' : ' data-tog="1"'}>${hasKids && !away ? CHEV : ''}</span>${hasKids ? FOLDER : LEAF}<span${node.autoLabel ? ' class="rownum"' : ''}>${esc(node.label)}</span>${warn}${refs}${away ? `<button class="refs gopin" data-gopin="${esc(node.path)}" title="Go to the pinned section" aria-label="Go to pinned ${esc(node.label)}">${PIN}<span aria-hidden="true">↑</span></button>` : ''}</div></div>`;
   for (const c of cols){
     const cell = node.vals[c];
     const k = ['cell'];
-    if (columnTypes[c] === 'number') k.push('num');
+    // numbers line up on the right; a plain word in a number column stays on the left, like a spreadsheet
+    if (columnTypes[c] === 'number' && !(typeof node.fields[c] === 'string' && !isTextNumber(node.fields[c], c)) && !isHexColor(node.fields[c])) k.push('num');
     if (cell && cell.rolled) k.push('rolled');
     if (node.colors[c]) k.push('c-' + node.colors[c]);
     if (node.badRef && node.badRef[c] && !(node.listLinks && node.listLinks[c])) k.push('badref');
@@ -957,9 +976,18 @@ function load(data, name, startRaw){
   if (startRaw) renderJson();
 }
 function model(){
-  root = build(dataRoot, currentName.replace(/\.json$/i, ''), '$');
+  // a list wrapped in another list ([[...]]) opens as the inner list
+  let base = dataRoot, basePath = '$';
+  while (Array.isArray(base) && base.length === 1 && Array.isArray(base[0]) && !isPlainList(base[0])){ base = base[0]; basePath += '[0]'; }
+  root = build(base, currentName.replace(/\.json$/i, ''), basePath);
   // each top-level container is a section with its own columns; a flat array or object is one section
   const tops = root.children.some(c => c.children.length) ? root.children : [root];
+  // a section holding only plain values (like settings) is a two-column table: one row per key, its value beside it
+  for (const t of tops) if (!t.children.length && t.src && Object.keys(t.fields).length){
+    for (const [k, v] of Object.entries(t.fields))
+      t.children.push({ label: k, path: 'kv:' + t.jpath + '.' + k, jpath: `${t.jpath}.${k}`, parent: t, pos: t.children.length + 1, value: v, fields: { value: v }, fieldSrc: { value: [t.src, k] }, children: [], childArr: null, labKey: null, src: t.src, keyRow: true });
+    t.fields = {};
+  }
   sections = tops.map(node => ({ node, cols: node.children.reduce((cols, c) => collectColumns(c, cols), []) }));
   allColumns = [...new Set(sections.flatMap(s => s.cols))];
   columnTypes = {};
@@ -1708,6 +1736,9 @@ function renameKey(secPath, from, to){
 }
 function startHeaderEdit(th, secPath, col){
   const sec = sections.find(x => x.node.path === secPath);
+  // columns that aren't one field name in the file can't be renamed: Value in a key/value table,
+  // A, B, C in a list of lists, Position › X from a small object, or numbers in a list
+  if (!sec || col.includes('.') || sec.node.children.some(c => c.keyRow || Array.isArray(c.src) || c.prim)) return;
   const input = document.createElement('input');
   input.className = 'ed'; input.type = 'text'; input.value = col; input.setAttribute('aria-label', 'Rename field ' + col);
   th.appendChild(input); input.focus(); input.select();
