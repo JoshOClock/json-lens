@@ -168,7 +168,7 @@ button:disabled{opacity:.45;cursor:default}
 .row:hover .pinbtn,.pinbtn:focus-visible{opacity:1}.pinbtn:hover{border-color:var(--line);color:var(--text)}
 .pinbtn.on{opacity:1;color:var(--info-ink);background:var(--info-bg);border-color:var(--info-line)}
 @media (pointer:coarse){ .pinbtn{opacity:.7;width:24px;height:24px} }
-.pinmark{display:inline-flex;color:var(--info-ink);margin-right:-2px}
+.pinmark{margin-right:2px}
 .section.pinned .sectitle{box-shadow:inset 3px 0 0 var(--accent)}
 .unpin{margin-left:6px;padding:1px 8px;font-size:12px}
 .tog:hover{color:var(--text);background:var(--row-hover)}
@@ -631,8 +631,8 @@ function sectionHtml(s){
     ? `<span class="sortnote">Sorted by ${esc(colName(sort.col))}, ${sort.dir > 0 ? 'low to high' : 'high to low'}. File order unchanged.<button data-reset="${esc(node.path)}">Back to file order</button></span>`
     : '';
   const rk = s.key || node.jpath;
-  const title = s.pinned ? `<span class="pinmark" aria-hidden="true">${PIN}</span><h2>${esc(s.pinTitle)}</h2>` : `<h2>${esc(node.label)}</h2>`;
-  const unpin = s.pinned ? `<button class="unpin" data-unpin="${s.pinIdx}" title="Unpin and show these rows back in ${esc(secLabel(s.key))}">Unpin</button>` : secRulesBtn(rk);
+  const title = s.pinned ? `<button class="pinbtn on pinmark" data-unpin="${s.pinIdx}" aria-pressed="true" title="Unpin and show these rows back in ${esc(secLabel(s.key))}" aria-label="Unpin ${esc(s.pinTitle)}">${PIN}</button><h2>${esc(s.pinTitle)}</h2>` : `<h2>${esc(node.label)}</h2>`;
+  const unpin = s.pinned ? '' : secRulesBtn(rk);
   let html = `<div class="section${s.pinned ? ' pinned' : ''}"><div class="sectitle" data-sec="${esc(node.path)}" data-jpath="${esc(node.jpath)}"><span class="tog${closed ? '' : ' open'}">${CHEV}</span>${title}<span class="count">${node.children.length}</span>${warn}${unpin}${note}</div>`;
   if (closed) return html + '</div>';
   const head = c => {
@@ -819,8 +819,8 @@ function chartsHtml(s){
 const CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function rowHtml(node, depth, cols, sorted, odd, open, away){
   const hasKids = node.children.length > 0;
-  const pinBtn = !hasKids ? '' : away ? `<button class="pinbtn on" data-gopin="${esc(node.path)}" title="Pinned at the top. Click to go there." aria-label="${esc(node.label)} is pinned, go to it">${PIN}</button>`
-    : `<button class="pinbtn" data-pin="${esc(node.path)}" title="Pin: show these rows as their own section at the top" aria-label="Pin ${esc(node.label)}">${PIN}</button>`;
+  const pinBtn = !hasKids ? '' : away ? `<button class="pinbtn on" data-unpinrow="${esc(node.path)}" aria-pressed="true" title="Pinned at the top. Click to unpin." aria-label="Unpin ${esc(node.label)}">${PIN}</button>`
+    : `<button class="pinbtn" data-pin="${esc(node.path)}" aria-pressed="false" title="Pin: show these rows as their own section at the top" aria-label="Pin ${esc(node.label)}">${PIN}</button>`;
   const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s)">${node.warn}</span>` : '';
   // always rendered so the column keeps its width; only visible while sorted
   const pos = `<span class="pos${sorted ? '' : ' off'}" title="Position in the file"${sorted ? '' : ' aria-hidden="true"'}>#${node.pos}</span>`;
@@ -1227,8 +1227,8 @@ document.getElementById('tableWrap').addEventListener('click', e => {
   if (pb){ const n = byPath.get(pb.dataset.pin), p = n && pinPathOf(n); if (p && !pins.some(x => x.section === p.section && x.path.join('\u0000') === p.path.join('\u0000'))) pins.push(p); saveRules(); render(); wrapEl.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   const ub = e.target.closest('[data-unpin]');
   if (ub){ pins.splice(+ub.dataset.unpin, 1); saveRules(); render(); return; }
-  const gb = e.target.closest('[data-gopin]');
-  if (gb){ const t = [...wrapEl.querySelectorAll('.section.pinned .sectitle')].find(x => x.dataset.sec === gb.dataset.gopin); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  const ur = e.target.closest('[data-unpinrow]');
+  if (ur){ const n = byPath.get(ur.dataset.unpinrow), p = n && pinPathOf(n); if (p) pins = pins.filter(x => !(x.section === p.section && x.path.join('\u0000') === p.path.join('\u0000'))); saveRules(); render(); return; }
   const cb = e.target.closest('[data-chart]');
   if (cb){
     const sec = cb.dataset.chart, col = cb.dataset.ccol;
