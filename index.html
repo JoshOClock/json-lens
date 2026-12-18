@@ -77,6 +77,8 @@ button:disabled{opacity:.45;cursor:default}
 .row.stick.sel{background:var(--sel)}
 .cell.num{text-align:right;font-variant-numeric:tabular-nums}
 .cell.rolled{font-style:italic;color:var(--dim)}
+.cell.badref{color:var(--red);text-decoration:underline wavy var(--red);text-underline-offset:4px}
+.cell select.ed{position:absolute;inset:0;width:100%;height:100%;border:2px solid var(--accent);border-radius:0;background:var(--input-strong);color:var(--text);padding:0 8px;font:inherit}
 .cell .mark{font-style:normal;font-size:11px;color:var(--faint);margin-right:2px}
 .row.foot{position:sticky;bottom:0;z-index:4;background:var(--title)}
 .foot .cell{border-top:1px solid var(--line);border-bottom:none;font-weight:600;color:var(--dim)}
@@ -323,9 +325,13 @@ function summarize(nums, mode){
   return mode === 'sum' ? sum : mode === 'avg' ? sum / nums.length : mode === 'max' ? Math.max(...nums) : Math.min(...nums);
 }
 let totals = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-totals-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_TOTALS.map(t => ({...t})); })();
+// A column whose values name rows in another section, like a level's boss naming a character.
+const DEFAULT_REFS = [{ section:'$.items', col:'type', target:'$.itemTypes' }, { section:'$.worlds', col:'boss', target:'$.characters' }];
+let refs = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-refs-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_REFS.map(t => ({...t})); })();
+const refOf = (sec, col) => { const t = refs.find(x => x.section === sec && x.col === col); return t ? t.target : null; };
 const totalOf = (sec, col) => { const t = totals.find(x => x.section === sec && x.col === col); return t ? t.mode : null; };
 function saveRules(){
-  try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); } catch(e){}
+  try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); localStorage.setItem('json-lens-refs-v1', JSON.stringify(refs)); } catch(e){}
 }
 const rulesOf = (sec, col) => rules.filter(r => r.section === sec && r.col === col);
 // "*" as a column means every column in the section; "*" as a section means every section in the file
@@ -470,6 +476,7 @@ function applyRules(node, cols, sec){
       }
     }
   }
+  node.ownWarn += Object.keys(node.badRef || {}).length;
   node.children.forEach(c => applyRules(c, cols, sec));
   node.warn = node.ownWarn + node.children.reduce((s, c) => s + c.warn, 0);
 }
@@ -542,8 +549,9 @@ function sectionHtml(s){
       const rs = rulesOf(node.jpath, c);
       const dots = [...new Set(rs.map(r => r.color))].slice(0, 3).map(x => `<span class="dot ${x}"></span>`).join('');
       const tm = totalOf(node.jpath, c);
-      const label = (rs.length ? dots + rs.length : '') + (tm ? (rs.length ? ' ' : '') + TOTAL_MARK[tm] : '') || '◧';
-      rb = `<button class="rb${rs.length || tm ? ' has' : ''}" data-rules="${esc(node.jpath)}" data-rcol="${esc(c)}" aria-label="Rules for ${esc(colName(c))}${rs.length ? ', ' + rs.length + ' set' : ''}${tm ? ', folders show ' + TOTAL_MODES[tm] : ''}" title="Rules for this column">${label}</button>`;
+      const rf = refOf(node.jpath, c);
+      const label = [rs.length ? dots + rs.length : '', tm ? TOTAL_MARK[tm] : '', rf ? '→' : ''].filter(Boolean).join(' ') || '◧';
+      rb = `<button class="rb${rs.length || tm || rf ? ' has' : ''}" data-rules="${esc(node.jpath)}" data-rcol="${esc(c)}" aria-label="Rules for ${esc(colName(c))}${rs.length ? ', ' + rs.length + ' set' : ''}${tm ? ', folders show ' + TOTAL_MODES[tm] : ''}" title="Rules for this column">${label}</button>`;
     }
     return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span>${rb}</div>`;
   };
@@ -599,13 +607,15 @@ function rowHtml(node, depth, cols, sorted, odd, open){
     if (columnTypes[c] === 'number') k.push('num');
     if (cell && cell.rolled) k.push('rolled');
     if (node.colors[c]) k.push('c-' + node.colors[c]);
+    if (node.badRef && node.badRef[c]) k.push('badref');
     // a rule that matched a missing value shows a visible "empty" so the color has something to land on
     let text = cell && fmtCell(cell.v, c) !== '' ? esc(fmtCell(cell.v, c)) : (node.colors[c] ? '<i>empty</i>' : '');
     if (cell && cell.rolled) text = `<span class="mark">${TOTAL_MARK[cell.mode]}</span> ${text}`;
     const link = node.links && node.links[c];
     if (link) text = `<span class="linked">${text}<button class="jump" data-jump="${esc(link.path)}" aria-label="Go to ${esc(link.label)}" title="Go to ${esc(link.label)}">↗</button></span>`;
     const ref = node.fields[c] !== undefined ? ` data-ref="${esc(node.path)}|${esc(c)}"` : '';
-    html += `<div role="cell" class="${k.join(' ')}${mark(c)}" data-col="${esc(c)}"${ref}>${text}</div>`;
+    const bad = node.badRef && node.badRef[c] ? ` title="Not a row in ${esc(secLabel(node.badRef[c]))}"` : '';
+    html += `<div role="cell" class="${k.join(' ')}${mark(c)}" data-col="${esc(c)}"${ref}${bad}>${text}</div>`;
   }
   return html + '</div>';
 }
@@ -640,21 +650,25 @@ function refresh(){
   if (!root) return;
   refreshId++;
   if (!lensOn) renderJson();
-  for (const s of sections){ computeValues(s.node, s.cols, s.node.jpath); applyRules(s.node, s.cols, s.node.jpath); }
+  for (const s of sections) computeValues(s.node, s.cols, s.node.jpath);
   computeLinks();
+  for (const s of sections) applyRules(s.node, s.cols, s.node.jpath);
   render();
 }
 // A text value that matches the name or id of a row in another section is a link to that row,
 // like a level's boss pointing at the boss in Characters.
+let secIdx = new Map();   // section path -> Map of lower-case name or id -> row
 function computeLinks(){
   const idx = new Map(), secOf = new Map();
+  secIdx = new Map();
   for (const s of sections){
+    const own = new Map(); secIdx.set(s.node.jpath, own);
     const walk = n => {
-      secOf.set(n, s.node.path);
-      n.links = {}; n.backrefs = [];
+      secOf.set(n, s.node);
+      n.links = {}; n.backrefs = []; n.badRef = {};
       if (n !== s.node){
-        idx.set(n.label.toLowerCase(), n);
-        if (typeof n.fields.id === 'string') idx.set(n.fields.id.toLowerCase(), n);
+        idx.set(n.label.toLowerCase(), n); own.set(n.label.toLowerCase(), n);
+        if (typeof n.fields.id === 'string'){ idx.set(n.fields.id.toLowerCase(), n); own.set(n.fields.id.toLowerCase(), n); }
       }
       n.children.forEach(walk);
     };
@@ -662,10 +676,19 @@ function computeLinks(){
   }
   byPath.forEach(n => {
     if (!n.links) return;
+    const sec = secOf.get(n);
     for (const [k, v] of Object.entries(n.fields)){
+      const target = sec && refOf(sec.jpath, k);
+      if (target){
+        // a set reference: the value must name a row in that section
+        if (v === '' || v === null || v === undefined) continue;
+        const t = secIdx.get(target) && secIdx.get(target).get(String(v).toLowerCase());
+        if (t && t !== n){ n.links[k] = t; t.backrefs.push(n); } else n.badRef[k] = target;
+        continue;
+      }
       if (typeof v !== 'string' || k === 'id' || v.length < 2) continue;
       const t = idx.get(v.toLowerCase());
-      if (t && t !== n && secOf.get(t) !== secOf.get(n)){ n.links[k] = t; t.backrefs.push(n); }
+      if (t && t !== n && secOf.get(t) !== sec){ n.links[k] = t; t.backrefs.push(n); }
     }
   });
 }
@@ -776,6 +799,9 @@ function drawPop(msg){
       <option value="">Use a template…</option>
       <optgroup label="Fits this column">${fits.map(x => `<option value="b${x.i}">${esc(x.t.name)}</option>`).join('')}</optgroup>
     </select>
+    ${col !== '*' && sec !== '*' ? `<label class="fold">Values come from
+      <select data-ref aria-label="Values come from">${[['', 'Any value'], ...sections.map(x => [x.node.jpath, x.node.label])].map(([k, v]) => `<option value="${esc(k)}"${(refOf(sec, col) || '') === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      ${refOf(sec, col) ? `<p class="hint" style="margin:-4px 0 10px">Edits pick from ${esc(secLabel(refOf(sec, col)))}. Values that aren't a row there are underlined in red and count as warnings.${badCount(sec, col) ? ` ${badCount(sec, col)} right now.` : ''}</p>` : ''}` : ''}
     ${col !== '*' && sec !== '*' && columnTypes[col] === 'number' ? `<label class="fold">Total
       <select data-fold aria-label="Total for this column">${[['', 'None'], ...Object.entries(TOTAL_MODES)].map(([k, v]) => `<option value="${k}"${(totalOf(sec, col) || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <p class="hint" style="margin:-4px 0 10px">Shown in the section's footer, and on folder rows for the rows inside them.</p>` : ''}
@@ -790,6 +816,7 @@ function drawPop(msg){
     <div class="pop-row"><button data-act="add">+ Add rule</button></div>
     <p class="hint msg" aria-live="polite">${msg ? esc(msg) : ''}</p>`;
 }
+function badCount(sec, col){ let n = 0; byPath.forEach(x => { if (x.badRef && x.badRef[col] && sectionOf(x) && sectionOf(x).jpath === sec) n++; }); return n; }
 function rulesChanged(msg){ saveRules(); refresh(); renderRules(); drawPop(msg); placePop(); }
 function replaceColumnRules(sec, col, list){
   rules = rules.filter(r => !(r.section === sec && r.col === col));
@@ -798,6 +825,12 @@ function replaceColumnRules(sec, col, list){
 }
 document.addEventListener('input', e => {
   if (!pop || !pop.el.contains(e.target)) return;
+  if (e.target.hasAttribute('data-ref')){
+    refs = refs.filter(t => !(t.section === pop.sec && t.col === pop.col));
+    if (e.target.value) refs.push({ section: pop.sec, col: pop.col, target: e.target.value });
+    rulesChanged();
+    return;
+  }
   if (e.target.hasAttribute('data-fold')){
     totals = totals.filter(t => !(t.section === pop.sec && t.col === pop.col));
     if (e.target.value) totals.push({ section: pop.sec, col: pop.col, mode: e.target.value });
@@ -875,6 +908,9 @@ document.getElementById('ruleFile').onchange = e => {
     let fold = [];
     try { const j = JSON.parse(fr.result); if (j && Array.isArray(j.folders)) fold = j.folders.filter(t => t && typeof t.col === 'string' && typeof t.section === 'string' && TOTAL_MODES[t.mode]); } catch(e){}
     totals = fold;
+    let rf = [];
+    try { const j = JSON.parse(fr.result); if (j && Array.isArray(j.references)) rf = j.references.filter(t => t && typeof t.col === 'string' && typeof t.section === 'string' && typeof t.target === 'string'); } catch(e){}
+    refs = rf;
     saveRules(); refresh(); renderRules();
     document.getElementById('sideMsg').textContent = `Loaded ${next.length} rule${next.length === 1 ? '' : 's'} from ${f.name}.`;
   };
@@ -886,7 +922,7 @@ function renderRules(){
   const el = document.getElementById('ruleSummary');
   if (!root){ el.innerHTML = '<p class="hint">Open a file to see and set its rules.</p>'; return; }
   const groups = new Map();
-  for (const r of [...rules, ...totals.map(t => ({ section: t.section, col: t.col, fold: true }))]){
+  for (const r of [...rules, ...totals.map(t => ({ section: t.section, col: t.col, fold: true })), ...refs.map(t => ({ section: t.section, col: t.col, fold: true }))]){
     if (!groups.has(r.section)) groups.set(r.section, new Map());
     const g = groups.get(r.section); if (!g.has(r.col)) g.set(r.col, []); if (!r.fold) g.get(r.col).push(r);
   }
@@ -901,7 +937,7 @@ function renderRules(){
     return `<div class="sum-sec">${sec === '*' ? 'Every section' : esc(secLabel(sec))}${live ? '' : ' <span class="hint">(not in this file)</span>'}</div>` +
       [...g.entries()].sort((a, b) => (a[0] === '*' ? -1 : 0) - (b[0] === '*' ? -1 : 0)).map(([col, rs]) => `<button class="sum-col" data-ssec="${esc(sec)}" data-scol="${esc(col)}"${live ? '' : ' disabled'}>
         <span class="dots">${[...new Set(rs.map(r => r.color))].map(c => `<span class="dot ${c}"></span>`).join('')}</span>
-        ${esc(colLabel(col))}<span class="n">${[rs.length ? `${rs.length} rule${rs.length === 1 ? '' : 's'}` : '', rs.some(r => r.warn) ? 'warns' : '', totalOf(sec, col) ? 'total: ' + TOTAL_MODES[totalOf(sec, col)].toLowerCase() : ''].filter(Boolean).join(' · ')}</span></button>`).join('') +
+        ${esc(colLabel(col))}<span class="n">${[rs.length ? `${rs.length} rule${rs.length === 1 ? '' : 's'}` : '', rs.some(r => r.warn) ? 'warns' : '', totalOf(sec, col) ? 'total: ' + TOTAL_MODES[totalOf(sec, col)].toLowerCase() : '', refOf(sec, col) ? '→ ' + secLabel(refOf(sec, col)) : ''].filter(Boolean).join(' · ')}</span></button>`).join('') +
       (others.length ? `<select class="addcol" data-ssec="${esc(sec)}" aria-label="Set rules for another column in ${esc(secLabel(sec))}"><option value="">Another column…</option>${others.map(c => `<option value="${esc(c)}">${esc(prettyName(c))}</option>`).join('')}</select>` : '');
   }).join('') : '<p class="hint">No rules yet.</p>';
   if (pop) drawPop();
@@ -916,9 +952,9 @@ document.getElementById('ruleSummary').addEventListener('click', e => {
   openRules(b.dataset.ssec, b.dataset.scol, b);
 });
 document.getElementById('fileRules').onclick = e => openRules('*', '*', e.currentTarget);
-document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); saveRules(); refresh(); renderRules(); document.getElementById('sideMsg').textContent = 'Rules reset to the defaults.'; };
+document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); saveRules(); refresh(); renderRules(); document.getElementById('sideMsg').textContent = 'Rules reset to the defaults.'; };
 document.getElementById('loadAllRules').onclick = () => document.getElementById('ruleFile').click();
-const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals }, null, 2) + '\n';
+const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals, references: refs }, null, 2) + '\n';
 document.getElementById('saveAllRules').onclick = async () => {
   const base = (currentName || 'data').replace(/\.json$/i, '');
   const ok = await saveFile(base + '.tunebook.json', allRulesText());
@@ -1227,7 +1263,10 @@ function renameKey(secPath, from, to){
   if (selCell && selCell.col === from && inSec(selCell.path)) selCell.col = to;
   // rules follow the column unless another section still uses the old name
   model();
-  rules.forEach(r => { if (r.section === sec.jpath && r.col === from) r.col = to; }); saveRules();
+  rules.forEach(r => { if (r.section === sec.jpath && r.col === from) r.col = to; });
+  totals.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; });
+  refs.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; });
+  saveRules();
   refresh(); renderRules(); updateStatus();
 }
 function startHeaderEdit(th, secPath, col){
@@ -1292,6 +1331,22 @@ function startEdit(firstChar){
   const cur = col === '__label' ? node.src[key] : node.fields[col];
   // booleans flip instead of opening a text box
   if (typeof cur === 'boolean' && firstChar === undefined){ setField(node, col, !cur, false); return; }
+  const sec = sectionOf(node), target = col !== '__label' && sec && refOf(sec.jpath, col);
+  if (target){
+    const sel = document.createElement('select');
+    sel.className = 'ed'; sel.setAttribute('aria-label', 'Choose ' + prettyName(col) + ' from ' + secLabel(target));
+    const names = []; const walk = n => { names.push(n.label); n.children.forEach(walk); };
+    const ts = sections.find(x => x.node.jpath === target); if (ts) ts.node.children.forEach(walk);
+    const curText = rawText(cur), known = names.some(x => x.toLowerCase() === curText.toLowerCase());
+    sel.innerHTML = `<option value="">(none)</option>` + (curText && !known ? `<option value="${esc(curText)}">${esc(curText)} (not in ${esc(secLabel(target))})</option>` : '') +
+      names.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+    sel.value = known ? names.find(x => x.toLowerCase() === curText.toLowerCase()) : curText;
+    c.appendChild(sel); sel.focus();
+    try { sel.showPicker(); } catch(e){}
+    sel.addEventListener('change', () => finishEdit(true));
+    editing = { input: sel, node, col };
+    return;
+  }
   const input = document.createElement('input');
   input.className = 'ed'; input.type = 'text'; input.setAttribute('aria-label', 'Edit ' + (col === '__label' ? 'name' : prettyName(col)));
   input.value = firstChar !== undefined ? firstChar : rawText(cur);
@@ -1515,6 +1570,12 @@ renderRules(); updateStatus();
       ]
     }
   ],
+  "itemTypes": [
+    { "name": "Weapon", "slot": "Hand", "maxStack": 1 },
+    { "name": "Armor", "slot": "Body", "maxStack": 1 },
+    { "name": "Consumable", "slot": "Bag", "maxStack": 20 },
+    { "name": "Trinket", "slot": "Neck", "maxStack": 1 }
+  ],
   "items": [
     { "name": "Iron Sword", "type": "Weapon", "rarity": "Common", "price": 80, "damage": 12, "weight": 3.0, "stackable": false },
     { "name": "Oak Shield", "type": "Armor", "rarity": "Common", "price": 60, "damage": 0, "weight": 4.5, "stackable": false },
@@ -1525,7 +1586,7 @@ renderRules(); updateStatus();
     { "name": "Frost Plate", "type": "Armor", "rarity": "Epic", "price": 900, "damage": 0, "weight": 12.0, "stackable": false },
     { "name": "Phoenix Feather", "type": "Consumable", "rarity": "Legendary", "price": 1500, "damage": 0, "weight": 0.1, "stackable": true },
     { "name": "Dragonfang", "type": "Weapon", "rarity": "Legendary", "price": 2400, "damage": 72, "weight": 4.0, "stackable": false },
-    { "name": "Lucky Coin", "type": "Trinket", "rarity": "Rare", "price": 250, "damage": 0, "weight": 0.1, "stackable": false }
+    { "name": "Lucky Coin", "type": "Trinkit", "rarity": "Rare", "price": 250, "damage": 0, "weight": 0.1, "stackable": false }
   ]
 }
 </script>
