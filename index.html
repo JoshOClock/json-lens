@@ -25,6 +25,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/
 button,select,input{font:inherit;color:inherit}
 button{background:var(--btn);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
 button:hover{background:var(--btn-hover)}
+button.danger{background:var(--red);border-color:var(--red);color:#fff}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 select,input[type=text]{background:var(--input);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -284,6 +285,7 @@ Or drop a .json file anywhere on the page. Nothing leaves your browser."></texta
         <button id="loadAllRules">Load rules</button>
         <button id="saveAllRules">Save rules</button>
         <button id="resetRules">Reset to defaults</button>
+        <button id="forgetAll" title="Remove everything Tunebook keeps in this browser: rules, totals, references, charts, pins and theme">Forget saved settings</button>
       </div>
       <p class="hint" id="sideMsg" aria-live="polite"></p>
       <details class="help">
@@ -1210,6 +1212,20 @@ document.getElementById('ruleSummary').addEventListener('click', e => {
   openRules(b.dataset.ssec, b.dataset.scol, b);
 });
 document.getElementById('fileRules').onclick = e => openRules('*', '*', e.currentTarget);
+// Forget everything kept in this browser. Asks for a second click instead of a dialog.
+{
+  const btn = document.getElementById('forgetAll'); let armed = 0;
+  btn.onclick = () => {
+    if (Date.now() - armed > 4000){ armed = Date.now(); btn.textContent = 'Click again to forget'; btn.classList.add('danger'); setTimeout(() => { if (Date.now() - armed >= 4000){ btn.textContent = 'Forget saved settings'; btn.classList.remove('danger'); } }, 4100); return; }
+    armed = 0; btn.textContent = 'Forget saved settings'; btn.classList.remove('danger');
+    try { Object.keys(localStorage).filter(k => k.startsWith('json-lens-')).forEach(k => localStorage.removeItem(k)); } catch(e){}
+    // back to how a fresh browser starts; nothing is written until you change something
+    rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); charts = DEFAULT_CHARTS.map(t => ({...t})); pins = [];
+    theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; setTheme(theme);
+    refresh(); renderRules();
+    document.getElementById('sideMsg').textContent = 'Forgot everything saved in this browser. Settings are back to how a new visit starts. Your open file is untouched.';
+  };
+}
 document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); charts = DEFAULT_CHARTS.map(t => ({...t})); saveRules(); refresh(); renderRules(); document.getElementById('sideMsg').textContent = 'Rules reset to the defaults.'; };
 document.getElementById('loadAllRules').onclick = () => document.getElementById('ruleFile').click();
 const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals, references: refs, charts, pins }, null, 2) + '\n';

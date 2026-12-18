@@ -47,3 +47,7 @@ Columns whose name contains `size` or `bytes` are treated as bytes and shown as 
 ## Samples
 
 `samples/game_data_sample.json` is made-up game data. The same data is inlined in `index.html` so **Load sample** works when the page is opened from disk.
+
+## Privacy
+
+Tunebook makes no network requests. Files you open or paste are read in your browser and never uploaded. The browser keeps only your settings (rules, totals, references, charts, pins and theme), never the JSON itself. **Forget saved settings**, at the bottom of the Rules panel, removes all of it.
