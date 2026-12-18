@@ -72,14 +72,18 @@ button:disabled{opacity:.45;cursor:default}
 .jump:hover,.refs:hover{background:#2c3e63}
 @keyframes flash{from{background:#4a5f8f}to{background:var(--sel)}}
 .row.flash{animation:flash .9s ease-out}
-.cell.handle{position:sticky;right:0;z-index:1;padding:0;display:flex;align-items:center;justify-content:center;background:inherit}
+.cell.handle{position:sticky;left:0;z-index:1;padding:0;display:flex;align-items:center;justify-content:center;background:inherit}
 .row.head .cell.handle{background:var(--panel)}
-.grip{cursor:grab;color:#6f7177;font-size:15px;line-height:1;padding:4px 8px;border-radius:4px;user-select:none}
+.grip{cursor:grab;color:#6f7177;font-size:15px;line-height:1;padding:4px 7px;border-radius:4px;user-select:none;touch-action:none}
 .row:hover .grip{color:var(--text);background:#3d4046}
+.dragging,.dragging *{cursor:grabbing!important;user-select:none}
+.ghost{position:fixed;z-index:50;display:grid;pointer-events:none;background:#3a4560;box-shadow:0 10px 28px rgba(0,0,0,.55),0 0 0 1px var(--accent);border-radius:4px;opacity:.96}
+.ghost .cell{border-bottom:none}
+.ghost-count{margin-left:8px;font-size:11px;color:#9ec1ff}
+.gap{grid-column:1/-1;box-sizing:border-box;border:2px dashed #34508a;border-radius:4px;background:#22314f55;transition:height .12s}
+.lifted{display:none!important}
 .dragging .row.drop-no,.dragging .sectitle.drop-no{opacity:.35}
 .dragging .row.drop-ok .cell:first-child{box-shadow:inset 3px 0 0 #34508a}
-.row.drop-before{box-shadow:inset 0 3px 0 var(--accent)}
-.row.drop-after{box-shadow:inset 0 -3px 0 var(--accent)}
 .row.drop-into,.group.drop-into,.sectitle.drop-into{outline:2px dashed var(--accent);outline-offset:-2px}
 .tog{width:16px;color:var(--dim);cursor:pointer;text-align:center;flex:none}
 .icon{flex:none;width:14px;height:14px}
@@ -135,7 +139,7 @@ button:disabled{opacity:.45;cursor:default}
       <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. A rule applies in every section that has that column. Rules with Warn checked add a count badge to the row and every folder above it.</p>
       <p class="hint">Click a column header to sort that section. Sorting is view only: the file keeps its order, and each row shows its file position while sorted.</p>
       <p class="hint">A value that matches the name of a row in another section becomes a link (↗). The row it points to shows ↩ with how many places use it. Double-click a column header to rename that field in every row of the section.</p>
-      <p class="hint">Drag the ⠿ handle at the end of a row to move it. It can go anywhere in its own list, or into another list whose rows have mostly the same fields, like a level into a different world. Places it can go light up while you drag. Alt+Up/Down moves the selected row within its list.</p>
+      <p class="hint">Drag the ⠿ handle at the start of a row to move it. The row follows your pointer and the list opens a gap where it will land. It can go anywhere in its own list, or into another list whose rows have mostly the same fields, like a level into a different world. Places it can go light up while you drag. Alt+Up/Down moves the selected row within its list.</p>
       <p class="hint">To edit, click a cell and start typing, press Enter, or double-click. Arrow keys move, Tab and Enter save and move on, Esc cancels, Delete clears. Edited cells get an orange corner. Ctrl+Z undoes.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="exportRules">Copy rules</button>
@@ -354,8 +358,8 @@ function sectionHtml(s){
     return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span></div>`;
   };
   const n = s.cols.length + 1;
-  html += `<div class="grid" role="table" style="grid-template-columns:repeat(${n - 1}, max-content) minmax(max-content, 1fr) 36px">`;
-  html += '<div class="row head" role="row">' + head('__label') + s.cols.map(head).join('') + '<div class="cell handle" role="columnheader" aria-label="Move"></div></div>';
+  html += `<div class="grid" role="table" style="grid-template-columns:32px repeat(${n - 1}, max-content) minmax(max-content, 1fr)">`;
+  html += '<div class="row head" role="row"><div class="cell handle" role="columnheader" aria-label="Move"></div>' + head('__label') + s.cols.map(head).join('') + '</div>';
   let stripe = 0;
   const walk = (nd, depth) => {
     if (!nd.visible) return '';
@@ -379,7 +383,11 @@ function rowHtml(node, depth, cols, sorted, odd, open){
   const cls = ['row', odd ? 'odd' : '', open ? 'stick' : '', selected === node.path ? 'sel' : ''].join(' ').replace(/\s+/g, ' ').trim();
   const style = open ? ` style="top:${STICK_TOP + depth * ROW_H}px"` : '';
   const mark = c => (selCell && selCell.path === node.path && selCell.col === c ? ' cur' : '') + (editedKeys.has(node.path + '|' + c) ? ' edited' : '');
-  let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" data-jpath="${esc(node.jpath)}" title="${esc(node.jpath)}"><div class="cell${mark('__label')}" role="cell" data-col="__label"><div class="name" style="padding-left:${depth * 18}px">`
+  // drag handle first, pinned to the left edge so it stays reachable when the table scrolls sideways
+  const grip = node.arr && node.value && typeof node.value === 'object'
+    ? `<div role="cell" class="cell handle"><span class="grip" data-drag="${esc(node.path)}" title="Drag to move. Alt+Up/Down moves it within its list." aria-label="Move ${esc(node.label)}">⠿</span></div>`
+    : '<div role="cell" class="cell handle"></div>';
+  let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" data-jpath="${esc(node.jpath)}" title="${esc(node.jpath)}">${grip}<div class="cell${mark('__label')}" role="cell" data-col="__label"><div class="name" style="padding-left:${depth * 18}px">`
     + `${pos}<span class="tog" data-tog="1">${hasKids ? (open ? '▾' : '▸') : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}${refs}</div></div>`;
   for (const c of cols){
     const cell = node.vals[c];
@@ -393,10 +401,6 @@ function rowHtml(node, depth, cols, sorted, odd, open){
     if (link) text = `<span class="linked">${text}<button class="jump" data-jump="${esc(link.path)}" aria-label="Go to ${esc(link.label)}" title="Go to ${esc(link.label)}">↗</button></span>`;
     html += `<div role="cell" class="${k.join(' ')}${mark(c)}" data-col="${esc(c)}">${text}</div>`;
   }
-  // drag handle, pinned to the right edge so it's reachable on wide tables
-  html += node.arr && node.value && typeof node.value === 'object'
-    ? `<div role="cell" class="cell handle"><span class="grip" draggable="true" data-drag="${esc(node.path)}" title="Drag to move. Alt+Up/Down moves it within its list." aria-label="Move ${esc(node.label)}">⠿</span></div>`
-    : '<div role="cell" class="cell handle"></div>';
   return html + '</div>';
 }
 
@@ -618,7 +622,7 @@ function byPathArr(arr){ return arrOwner.get(arr) || null; }
 function sectionOf(n){ for (let p = n; p; p = p.parent) if (sections.some(s => s.node === p)) return p; return null; }
 function moveRow(node, toArr, toIdx){
   const fromArr = node.arr, fromIdx = fromArr.indexOf(node.value);
-  if (fromArr === toArr && (toIdx === fromIdx || toIdx === fromIdx + 1)) return;
+  if (fromArr === toArr && (toIdx === fromIdx || toIdx === fromIdx + 1)){ render(); return; }
   undoStack.push({ type: 'move', obj: node.value, fromArr, fromIdx, toArr });
   const k = node.path + '|__label'; editedKeys.set(k, (editedKeys.get(k) || 0) + 1);
   doMove(node.value, fromArr, toArr, toIdx);
@@ -636,58 +640,103 @@ function doMove(obj, fromArr, toArr, toIdx){
   toArr.splice(Math.max(0, Math.min(toIdx, toArr.length)), 0, obj);
   model();
 }
-let drag = null;   // { node, drop }
+let drag = null;   // { node, ghost, gap, lifted, dx, dy, drop, key, scroll }
+// a row that's the head of an open folder moves with its whole block
+const blockOf = row => (row.parentElement.classList.contains('group') && row.parentElement.firstElementChild === row) ? row.parentElement : row;
 function clearDropMarks(){
-  wrapEl.querySelectorAll('.drop-ok,.drop-no,.drop-before,.drop-after,.drop-into').forEach(el => el.classList.remove('drop-ok','drop-no','drop-before','drop-after','drop-into'));
+  wrapEl.querySelectorAll('.drop-ok,.drop-no,.drop-into').forEach(el => el.classList.remove('drop-ok','drop-no','drop-into'));
   wrapEl.classList.remove('dragging');
 }
-wrapEl.addEventListener('dragstart', e => {
-  const g = e.target.closest('[data-drag]'); if (!g){ e.preventDefault(); return; }
+function sortedList(arr){ const sec = sectionOf(byPathArr(arr)); return sec && sorts[sec.path] && sorts[sec.path].col; }
+wrapEl.addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-drag]'); if (!g || e.button !== 0) return;
   const node = byPath.get(g.dataset.drag); if (!node) return;
-  drag = { node, drop: null };
-  e.dataTransfer.effectAllowed = 'move';
-  try { e.dataTransfer.setData('text/plain', node.label); } catch (err){}
-  const row = g.closest('.row'); if (row) e.dataTransfer.setDragImage(row, 20, 14);
-  // light up every row and section that could take it
-  requestAnimationFrame(() => {
-    wrapEl.classList.add('dragging');
-    wrapEl.querySelectorAll('.row[data-path]').forEach(r => {
-      const n = byPath.get(r.dataset.path);
-      r.classList.add(n && n !== node && (accepts(n.arr, node) || accepts(n.childArr, node)) ? 'drop-ok' : 'drop-no');
-    });
-    wrapEl.querySelectorAll('.sectitle').forEach(t => { const n = byPath.get(t.dataset.sec); t.classList.add(n && accepts(n.childArr, node) ? 'drop-ok' : 'drop-no'); });
-    const self = wrapEl.querySelector(`.row[data-path="${CSS.escape(node.path)}"]`); if (self) self.classList.remove('drop-no');
+  e.preventDefault();
+  const row = g.closest('.row'), r = row.getBoundingClientRect();
+  // the row that follows the pointer: a copy with the same column widths
+  const ghost = row.cloneNode(true);
+  ghost.classList.add('ghost'); ghost.classList.remove('stick', 'sel', 'flash');
+  // a subgrid row reports "subgrid" as its columns, so copy the real cell widths instead
+  const cols = [...row.children].map(c => c.getBoundingClientRect().width + 'px').join(' ');
+  ghost.style.cssText = `top:${r.top}px;left:${r.left}px;width:${r.width}px;grid-template-columns:${cols}`;
+  const lifted = blockOf(row);
+  const kids = node.children.length;
+  if (kids){ const b = document.createElement('span'); b.className = 'ghost-count'; b.textContent = `+ ${kids} inside`; ghost.querySelector('[data-col="__label"] .name').appendChild(b); }
+  document.body.appendChild(ghost);
+  // the gap where it will land, starting at its own spot
+  const gap = document.createElement('div'); gap.className = 'gap'; gap.style.height = r.height + 'px';
+  lifted.before(gap); lifted.classList.add('lifted');
+  drag = { node, ghost, gap, lifted, dy: e.clientY - r.top, drop: null, key: 'home', scroll: 0, y: e.clientY };
+  wrapEl.setPointerCapture(e.pointerId);
+  wrapEl.classList.add('dragging');
+  wrapEl.querySelectorAll('.row[data-path]').forEach(rw => {
+    const n = byPath.get(rw.dataset.path);
+    if (n === node) return;
+    rw.classList.add(n && (accepts(n.arr, node) || accepts(n.childArr, node)) ? 'drop-ok' : 'drop-no');
   });
+  wrapEl.querySelectorAll('.sectitle').forEach(t => { const n = byPath.get(t.dataset.sec); t.classList.add(n && accepts(n.childArr, node) ? 'drop-ok' : 'drop-no'); });
+  autoScroll();
 });
-wrapEl.addEventListener('dragover', e => {
+// scroll the table when the dragged row nears its top or bottom edge
+function autoScroll(){
   if (!drag) return;
-  const t = e.target.closest('.row[data-path], .sectitle');
-  wrapEl.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(el => el.classList.remove('drop-before','drop-after','drop-into'));
-  drag.drop = null;
-  if (!t) return;
-  const n = byPath.get(t.dataset.path || t.dataset.sec); if (!n || n === drag.node) return;
-  const r = t.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
-  const intoOk = accepts(n.childArr, drag.node), besideOk = !t.dataset.sec && accepts(n.arr, drag.node);
-  // a sorted list has no meaningful "before" or "after", so drops there go to the end
-  const sortedList = arr => { const sec = sectionOf(byPathArr(arr)); return sec && sorts[sec.path] && sorts[sec.path].col; };
+  const r = wrapEl.getBoundingClientRect(), edge = 36;
+  // below the pinned section title and column headers (70px) at the top, and near the bottom edge
+  const v = drag.x === undefined ? 0 : drag.y < r.top + 70 + edge ? -1 : drag.y > r.bottom - edge ? 1 : 0;
+  if (v){ wrapEl.scrollTop += v * 12; findDrop(drag.x, drag.y); }
+  requestAnimationFrame(autoScroll);
+}
+function placeGap(d){
+  const { gap } = drag;
+  const key = d ? d.key : 'home';
+  if (key === drag.key) return;
+  drag.key = key;
+  wrapEl.querySelectorAll('.drop-into').forEach(el => el.classList.remove('drop-into'));
+  if (!d){ drag.lifted.before(gap); gap.style.paddingLeft = ''; return; }
+  if (d.mark) d.mark.classList.add('drop-into');
+  if (d.before) d.before.before(gap); else if (d.after) d.after.after(gap); else if (d.append) d.append.appendChild(gap); else gap.remove();
+}
+function findDrop(x, y){
+  if (x === undefined) return;
+  const el = document.elementFromPoint(x, y);
+  if (!el || el === drag.gap || drag.gap.contains(el)) return;   // over the gap: stay put
+  const t = el.closest('.row[data-path], .sectitle');
+  if (!t || drag.lifted.contains(t)){ drag.drop = null; placeGap(null); return; }
+  const n = byPath.get(t.dataset.path || t.dataset.sec), node = drag.node;
+  if (!n){ drag.drop = null; placeGap(null); return; }
+  const r = t.getBoundingClientRect(), fy = (y - r.top) / r.height;
+  const intoOk = accepts(n.childArr, node), besideOk = !t.dataset.sec && accepts(n.arr, node);
   let d = null;
-  if (intoOk && (!besideOk || (y > 0.3 && y < 0.7) || t.dataset.sec)) d = { arr: n.childArr, idx: n.childArr.length, el: t, cls: 'drop-into' };
-  else if (besideOk){
+  const lastOf = arr => { const owner = byPathArr(arr); const g = owner && wrapEl.querySelector(`.row[data-path="${CSS.escape(owner.path)}"]`); return g ? blockOf(g) : null; };
+  if (intoOk && (t.dataset.sec || !besideOk || (fy > 0.3 && fy < 0.7))){
+    // add to the end of that folder or section; open folders show the gap at their end
+    const block = t.dataset.sec ? t.parentElement.querySelector('.grid') : blockOf(t);
+    const open = t.dataset.sec || block !== t;
+    d = { arr: n.childArr, idx: n.childArr.length, key: 'into:' + n.path, append: open ? block : null, mark: open ? null : t };
+    if (!open) d.before = d.after = null;
+  } else if (besideOk){
     const at = n.arr.indexOf(n.value);
-    d = sortedList(n.arr) ? { arr: n.arr, idx: n.arr.length, el: t.closest('.group') || t, cls: 'drop-into' }
-      : y < 0.5 ? { arr: n.arr, idx: at, el: t, cls: 'drop-before' } : { arr: n.arr, idx: at + 1, el: t, cls: 'drop-after' };
+    if (sortedList(n.arr)){ const blk = blockOf(t).parentElement; d = { arr: n.arr, idx: n.arr.length, key: 'end:' + n.path, append: blk }; }
+    else if (fy < 0.5) d = { arr: n.arr, idx: at, key: 'before:' + n.path, before: blockOf(t) };
+    else d = { arr: n.arr, idx: at + 1, key: 'after:' + n.path, after: blockOf(t) };
   }
-  if (!d) return;
-  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
-  d.el.classList.add(d.cls); drag.drop = d;
-});
-wrapEl.addEventListener('drop', e => {
+  drag.drop = d; placeGap(d);
+}
+wrapEl.addEventListener('pointermove', e => {
   if (!drag) return;
-  e.preventDefault(); e.stopPropagation();
-  const { node, drop } = drag; drag = null; clearDropMarks();
-  if (drop) moveRow(node, drop.arr, drop.idx);
+  drag.x = e.clientX; drag.y = e.clientY;
+  drag.ghost.style.top = (e.clientY - drag.dy) + 'px';
+  findDrop(e.clientX, e.clientY);
 });
-wrapEl.addEventListener('dragend', () => { drag = null; clearDropMarks(); });
+function endDrag(commit){
+  if (!drag) return;
+  const { node, ghost, gap, lifted, drop } = drag; drag = null;
+  ghost.remove(); gap.remove(); lifted.classList.remove('lifted'); clearDropMarks();
+  if (commit && drop) moveRow(node, drop.arr, drop.idx); else render();
+}
+wrapEl.addEventListener('pointerup', () => endDrag(true));
+wrapEl.addEventListener('pointercancel', () => endDrag(false));
+window.addEventListener('keydown', e => { if (drag && e.key === 'Escape'){ e.preventDefault(); endDrag(false); } });
 // Rename a field in every row of one section. Key order is kept, so the file only changes where it has to.
 function renameKey(secPath, from, to){
   const sec = byPath.get(secPath);
