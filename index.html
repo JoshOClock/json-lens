@@ -288,7 +288,7 @@ button:disabled{opacity:.45;cursor:default}
 Or drop a .json file anywhere on the page. Nothing leaves your browser."></textarea>
         <div class="splash-row">
           <span class="check" id="pasteCheck" aria-live="polite"></span>
-          <button id="splashSample">Use sample data</button>
+          <button id="splashClear">Clear</button>
           <button id="splashOpen">Open a file</button>
         </div>
         <div class="about">
@@ -1383,7 +1383,7 @@ function setLens(on){
 }
 lensBtn.onclick = () => {
   if (!splash.hidden){
-    if (pasted !== null) lensIn(pasted, 'pasted.json');
+    if (pasted !== null) lensIn(pasted, sampleShown ? 'game_data_sample.json' : 'pasted.json');
     else if (root){ splash.hidden = true; updateStatus(); setLens(true); }
     return;
   }
@@ -1839,7 +1839,7 @@ function checkPaste(){
   try {
     pasted = JSON.parse(t);
     const top = Array.isArray(pasted) ? `a list of ${pasted.length}` : isContainer(pasted) ? Object.keys(pasted).length + ' top-level fields' : 'a single value';
-    pasteCheck.textContent = `Valid JSON, ${top}. Press Lens.`; pasteCheck.classList.add('ok');
+    pasteCheck.textContent = sampleShown ? 'Sample game data. Press Lens to explore it, or paste your own JSON over it.' : `Valid JSON, ${top}. Press Lens.`; pasteCheck.classList.add('ok');
     lensReady(true);
   } catch (e){
     // point at the line the parser stopped on
@@ -1852,14 +1852,21 @@ function checkPaste(){
   }
 }
 pasteBox.addEventListener('input', checkPaste);
-pasteBox.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && pasted !== null){ e.preventDefault(); lensIn(pasted, 'pasted.json'); } });
-document.getElementById('splashSample').onclick = () => {
-  pasteBox.value = JSON.stringify(JSON.parse(document.getElementById('sample').textContent), null, 2);
-  checkPaste(); pasteBox.scrollTop = 0; lensBtn.focus();
-};
+pasteBox.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && pasted !== null){ e.preventDefault(); lensIn(pasted, sampleShown ? 'game_data_sample.json' : 'pasted.json'); } });
+// The paste box starts filled with the sample. Pasting while it still holds the sample replaces all of it.
+const sampleText = () => JSON.stringify(JSON.parse(document.getElementById('sample').textContent), null, 2);
+let sampleShown = false;
+function fillSample(){ pasteBox.value = sampleText(); sampleShown = true; checkPaste(); pasteBox.scrollTop = 0; }
+pasteBox.addEventListener('paste', () => { if (sampleShown) pasteBox.select(); });
+pasteBox.addEventListener('input', () => { if (sampleShown){ sampleShown = false; checkPaste(); } });
+document.getElementById('splashClear').onclick = () => { pasteBox.value = ''; sampleShown = false; checkPaste(); pasteBox.focus(); };
 document.getElementById('splashOpen').onclick = () => fileInput.click();
 // links from the guide pages open straight into the sample: /?sample
-if (new URLSearchParams(location.search).has('sample')) addEventListener('DOMContentLoaded', () => { document.getElementById('splashSample').click(); lensBtn.click(); });
+addEventListener('DOMContentLoaded', () => {
+  if (!splash.hidden && !pasteBox.value.trim()) fillSample();
+  // links from the guide pages open straight into the sample: /?sample
+  if (new URLSearchParams(location.search).has('sample')){ fillSample(); lensBtn.click(); }
+});
 // while the paste box shows, Lens opens what's in it
 function lensReady(ok){
   // with a file already open and nothing pasted, Lens goes back to it
