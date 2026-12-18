@@ -14,6 +14,8 @@ No build step and no dependencies. It's one HTML file.
 
 ## What it does
 
+- **Light and dark.** The sun/moon button in the top bar switches themes. It starts from your system setting and remembers your choice.
+
 - **Lens.** The Lens button switches between the table and the raw JSON. Both views open at the same spot in the file. The raw view keeps rule colors and underlines edited values.
 
 - **Tree-table.** Objects and arrays become folders. Plain values become columns. If an object has a `name`, `label`, `title` or `id`, that's used as its row label. A single array of child objects (like `children`) shows as the folder's direct children.
