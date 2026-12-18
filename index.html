@@ -91,6 +91,16 @@ button:disabled{opacity:.45;cursor:default}
 .row.stick.sel{background:var(--sel)}
 .cell.num{text-align:right;font-variant-numeric:tabular-nums}
 .cell.rolled{font-style:italic;color:var(--dim)}
+.listed{position:fixed;z-index:60;min-width:240px;max-width:340px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:10px;font-size:13px}
+.listed .lhead{font-weight:600;margin-bottom:8px}.listed .lhead span{color:var(--dim);font-weight:400}
+.listed .lchips{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto}
+.listed .lchip{display:flex;gap:4px}.listed .lchip select{flex:1;min-width:0}
+.listed select{height:28px;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit;padding:0 6px}
+.listed .lrm{width:28px;height:28px;padding:0}
+.listed .lfoot{display:flex;gap:6px;align-items:center;margin-top:10px}.listed .lgap{flex:1}
+.apath{display:inline-flex;align-items:center;gap:5px}.ficon{width:12px;height:12px;flex:none;color:var(--dim)}
+.badit{color:var(--red);text-decoration:underline wavy var(--red);text-underline-offset:4px}
+.sep{color:var(--faint)}
 .cell.badref{color:var(--red);text-decoration:underline wavy var(--red);text-underline-offset:4px}
 .cell select.ed{position:absolute;inset:0;width:100%;height:100%;border:2px solid var(--accent);border-radius:0;background:var(--input-strong);color:var(--text);padding:0 8px;font:inherit}
 .cell .mark{font-style:normal;font-size:11px;color:var(--faint);margin-right:2px}
@@ -405,7 +415,7 @@ function summarize(nums, mode){
 }
 let totals = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-totals-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_TOTALS.map(t => ({...t})); })();
 // A column whose values name rows in another section, like a level's boss naming a character.
-const DEFAULT_REFS = [{ section:'$.items', col:'type', target:'$.itemTypes' }, { section:'$.worlds', col:'boss', target:'$.characters' }];
+const DEFAULT_REFS = [{ section:'$.items', col:'type', target:'$.itemTypes' }, { section:'$.worlds', col:'boss', target:'$.characters' }, { section:'$.spawns', col:'enemies', target:'$.characters' }];
 let refs = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-refs-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_REFS.map(t => ({...t})); })();
 const refOf = (sec, col) => { const t = refs.find(x => x.section === sec && x.col === col); return t ? t.target : null; };
 const DEFAULT_CHARTS = [{ section:'$.characters', col:'hp', type:'bar' }, { section:'$.characters', col:'attack', type:'scatter', vs:'defense' }, { section:'$.worlds', col:'goldReward', type:'column', vs:'difficulty' }];
@@ -599,6 +609,8 @@ function siblingKeys(node){
   return p._keys;
 }
 // a number column holding a value like "125" (quoted), which games often read wrong
+const isAssetPath = v => typeof v === 'string' && /^(Assets|Packages)\/.+\.[a-z0-9]+$/i.test(v);
+const FILE_ICON = '<svg class="ficon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5l3.5 3.5v9.5h-8.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9 1.5v3.5h3.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const isTextNumber = (v, col) => typeof v === 'string' && columnTypes[col] === 'number' && v.trim() !== '' && !isNaN(Number(v));
 function applyRules(node, cols, sec){
   node.colors = {}; node.grads = {}; node.ownWarn = 0;
@@ -899,13 +911,20 @@ function rowHtml(node, depth, cols, sorted, odd, open, away){
     if (columnTypes[c] === 'number') k.push('num');
     if (cell && cell.rolled) k.push('rolled');
     if (node.colors[c]) k.push('c-' + node.colors[c]);
-    if (node.badRef && node.badRef[c]) k.push('badref');
+    if (node.badRef && node.badRef[c] && !(node.listLinks && node.listLinks[c])) k.push('badref');
     // a rule that matched a missing value shows a visible "empty" so the color has something to land on
     let text = cell && fmtCell(cell.v, c) !== '' ? esc(fmtCell(cell.v, c)) : (node.colors[c] ? '<i>empty</i>' : '');
     const tn = isTextNumber(node.fields[c], c);
     if (node.fields[c] === null) text = '<i class="nullv" title="null in the file">null</i>';
     else if (tn){ k.push('textnum'); text = `<span class="tnwrap" title="Saved as text, not a number. Press Enter on the cell to fix it."><svg class="warnico" viewBox="0 0 16 16" aria-label="Warning: saved as text"><path d="M8 1.5 15 14H1z" fill="var(--orange)"/><path d="M8 6v3.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".9" fill="#fff"/></svg>${text}</span>`; }
     if (cell && cell.rolled) text = `<span class="mark">${TOTAL_MARK[cell.mode]}</span> ${text}`;
+    const items = node.listLinks && node.listLinks[c];
+    if (items) text = items.map(it => it.node
+      ? `<span class="linked">${esc(fmtCell(it.text, c))}<button class="jump" data-jump="${esc(it.node.path)}" aria-label="Go to ${esc(it.node.label)}" title="Go to ${esc(it.node.label)}">↗</button></span>`
+      : node.badRef && node.badRef[c] ? `<span class="badit" title="Not a row in ${esc(secLabel(node.badRef[c]))}">${esc(fmtCell(it.text, c))}</span>` : esc(fmtCell(it.text, c))).join('<span class="sep">, </span>');
+    // a Unity asset path shows as its file name with a file icon; the full path is in the tooltip
+    const raw = node.fields[c];
+    if (!items && isAssetPath(raw)) text = `<span class="apath" title="${esc(raw)}&#10;Unity asset path. The Unity version of Tunebook pings it in the Project window.">${FILE_ICON}${esc(raw.split('/').pop())}</span>`;
     const link = node.links && node.links[c];
     if (link) text = `<span class="linked">${text}<button class="jump" data-jump="${esc(link.path)}" aria-label="Go to ${esc(link.label)}" title="Go to ${esc(link.label)}">↗</button></span>`;
     const ref = node.fields[c] !== undefined ? ` data-ref="${esc(node.path)}|${esc(c)}"` : '';
@@ -972,7 +991,7 @@ function computeLinks(){
     const own = new Map(); secIdx.set(s.node.jpath, own);
     const walk = n => {
       secOf.set(n, s.node);
-      n.links = {}; n.backrefs = []; n.badRef = {};
+      n.links = {}; n.listLinks = {}; n.backrefs = []; n.badRef = {};
       if (n !== s.node){
         idx.set(n.label.toLowerCase(), n); own.set(n.label.toLowerCase(), n);
         if (typeof n.fields.id === 'string'){ idx.set(n.fields.id.toLowerCase(), n); own.set(n.fields.id.toLowerCase(), n); }
@@ -986,6 +1005,18 @@ function computeLinks(){
     const sec = secOf.get(n);
     for (const [k, v] of Object.entries(n.fields)){
       const target = sec && refOf(sec.jpath, k);
+      if (Array.isArray(v)){
+        // a list like enemies: ["Goblin", "Goblin Archer"] checks and links each name on its own
+        const items = v.map(x => {
+          const key = String(x).toLowerCase();
+          const t = target ? secIdx.get(target) && secIdx.get(target).get(key) : (typeof x === 'string' && x.length > 1 ? idx.get(key) : null);
+          return { text: x, node: t && t !== n && (target || secOf.get(t) !== sec) ? t : null };
+        });
+        if (target && items.some(it => !it.node)) n.badRef[k] = target;
+        if (items.some(it => it.node)){ n.listLinks[k] = items; new Set(items.map(it => it.node).filter(Boolean)).forEach(t => t.backrefs.push(n)); }
+        else if (target) n.listLinks[k] = items;
+        continue;
+      }
       if (target){
         // a set reference: the value must name a row in that section
         if (v === '' || v === null || v === undefined) continue;
@@ -1728,6 +1759,7 @@ function startEdit(firstChar){
   // booleans flip instead of opening a text box
   if (typeof cur === 'boolean' && firstChar === undefined){ setField(node, col, !cur, false); return; }
   const sec = sectionOf(node), target = col !== '__label' && sec && refOf(sec.jpath, col);
+  if (target && (Array.isArray(cur) || columnTypes[col] === 'list')){ openListEditor(c, node, col, target, Array.isArray(cur) ? cur : []); return; }
   if (target){
     const sel = document.createElement('select');
     sel.className = 'ed'; sel.setAttribute('aria-label', 'Choose ' + prettyName(col) + ' from ' + secLabel(target));
@@ -1750,11 +1782,51 @@ function startEdit(firstChar){
   if (firstChar === undefined) input.select();
   editing = { input, node, col };
 }
+// Editing a list that points at another section, like a spawn's enemies: one dropdown per name,
+// in order and with repeats, a remove button on each, and an Add dropdown.
+function refNames(target){
+  const names = []; const walk = n => { names.push(n.label); n.children.forEach(walk); };
+  const ts = sections.find(x => x.node.jpath === target); if (ts) ts.node.children.forEach(walk);
+  return names;
+}
+function openListEditor(cell, node, col, target, cur){
+  const names = refNames(target);
+  const panel = document.createElement('div');
+  panel.className = 'listed'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Edit ' + prettyName(col));
+  const options = v => (v !== '' && !names.some(x => x.toLowerCase() === String(v).toLowerCase()) ? `<option value="${esc(v)}">${esc(v)} (not in ${esc(secLabel(target))})</option>` : '') + names.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  const chip = v => { const d = document.createElement('div'); d.className = 'lchip';
+    d.innerHTML = `<select aria-label="${esc(prettyName(col))}">${options(v)}</select><button class="lrm" aria-label="Remove" title="Remove">✕</button>`;
+    const sel = d.querySelector('select'); sel.value = names.find(x => x.toLowerCase() === String(v).toLowerCase()) || v; return d; };
+  panel.innerHTML = `<div class="lhead">${esc(prettyName(col))} <span>from ${esc(secLabel(target))}</span></div><div class="lchips"></div>
+    <div class="lfoot"><select class="ladd" aria-label="Add"><option value="">+ Add…</option>${names.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>
+    <span class="lgap"></span><button class="lcancel">Cancel</button><button class="primary ldone">Done</button></div>`;
+  const chips = panel.querySelector('.lchips');
+  cur.forEach(v => chips.appendChild(chip(v)));
+  panel.addEventListener('click', e => {
+    if (e.target.closest('.lrm')) e.target.closest('.lchip').remove();
+    else if (e.target.closest('.ldone')) finishEdit(true);
+    else if (e.target.closest('.lcancel')) finishEdit(false);
+  });
+  panel.querySelector('.ladd').addEventListener('change', e => { if (!e.target.value) return; chips.appendChild(chip(e.target.value)); e.target.value = ''; });
+  panel.addEventListener('keydown', e => {
+    if (e.key === 'Escape'){ e.preventDefault(); finishEdit(false); }
+    else if (e.key === 'Enter' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'BUTTON'){ e.preventDefault(); finishEdit(true); }
+  });
+  document.body.appendChild(panel);
+  const r = cell.getBoundingClientRect();
+  panel.style.left = Math.max(8, Math.min(r.left, innerWidth - panel.offsetWidth - 8)) + 'px';
+  panel.style.top = (r.bottom + panel.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - panel.offsetHeight - 4) : r.bottom + 4) + 'px';
+  (panel.querySelector('.lchip select') || panel.querySelector('.ladd')).focus();
+  const outside = e => { if (!panel.contains(e.target)){ document.removeEventListener('pointerdown', outside, true); if (editing && editing.input === panel) finishEdit(true); } };
+  document.addEventListener('pointerdown', outside, true);
+  editing = { input: panel, node, col, read: () => [...chips.querySelectorAll('select')].map(x => x.value) };
+}
 function finishEdit(save, move){
   if (!editing) return true;
   const { input, node, col } = editing;
   useTypes(sectionOf(node));
-  if (save){
+  if (save && editing.read){ const v = editing.read(); editing = null; setField(node, col, v, false); }
+  else if (save){
     const r = parseInput(input.value, node, col);
     if (r.error){ input.classList.add('bad'); input.title = 'Not a valid ' + (columnTypes[col] || 'value'); return false; }
     editing = null;
@@ -1966,7 +2038,8 @@ renderRules(); updateStatus();
         "str": 14,
         "dex": 9,
         "int": 6
-      }
+      },
+      "prefab": "Assets/Prefabs/Characters/Heroes/Aria.prefab"
     },
     {
       "name": "Bram",
@@ -1978,7 +2051,8 @@ renderRules(); updateStatus();
       "defense": 120,
       "speed": 0.8,
       "cost": 250,
-      "unlocked": true
+      "unlocked": true,
+      "prefab": "Assets/Prefabs/Characters/Heroes/Bram.prefab"
     },
     {
       "name": "Cyra",
@@ -1990,7 +2064,8 @@ renderRules(); updateStatus();
       "defense": 30,
       "speed": 1.1,
       "cost": 400,
-      "unlocked": false
+      "unlocked": false,
+      "prefab": "Assets/Prefabs/Characters/Heroes/Cyra.prefab"
     },
     {
       "name": "Dax",
@@ -2002,7 +2077,8 @@ renderRules(); updateStatus();
       "defense": 40,
       "speed": 1.4,
       "cost": 300,
-      "unlocked": true
+      "unlocked": true,
+      "prefab": "Assets/Prefabs/Characters/Heroes/Dax.prefab"
     },
     {
       "name": "Elowen",
@@ -2014,7 +2090,8 @@ renderRules(); updateStatus();
       "defense": 45,
       "speed": 1.0,
       "cost": 120,
-      "unlocked": true
+      "unlocked": true,
+      "prefab": "Assets/Prefabs/Characters/Heroes/Elowen.prefab"
     },
     {
       "name": "Fenn",
@@ -2026,7 +2103,8 @@ renderRules(); updateStatus();
       "defense": 50,
       "speed": 1.2,
       "cost": 420,
-      "unlocked": false
+      "unlocked": false,
+      "prefab": "Assets/Prefabs/Characters/Heroes/Fenn.prefab"
     },
     {
       "name": "Grimm",
@@ -2038,7 +2116,8 @@ renderRules(); updateStatus();
       "defense": 55,
       "speed": 1.0,
       "cost": 800,
-      "unlocked": false
+      "unlocked": false,
+      "prefab": "Assets/Prefabs/Characters/Heroes/Grimm.prefab"
     },
     {
       "name": "Hollis",
@@ -2050,7 +2129,44 @@ renderRules(); updateStatus();
       "defense": null,
       "speed": 0.9,
       "cost": 750,
-      "unlocked": false
+      "unlocked": false,
+      "prefab": "Assets/Prefabs/Characters/Heroes/Hollis.prefab"
+    },
+    {
+      "name": "Goblin",
+      "role": "Enemy",
+      "class": "Grunt",
+      "rarity": "Common",
+      "hp": 180,
+      "attack": 22,
+      "defense": 8,
+      "speed": 1.1,
+      "prefab": "Assets/Prefabs/Characters/Enemies/Goblin.prefab"
+    },
+    {
+      "name": "Goblin Archer",
+      "role": "Enemy",
+      "class": "Ranged",
+      "rarity": "Common",
+      "hp": 140,
+      "attack": 30,
+      "defense": 5,
+      "speed": 1.0,
+      "prefab": "Assets/Prefabs/Characters/Enemies/GoblinArcher.prefab"
+    },
+    {
+      "name": "Imp",
+      "role": "Enemy",
+      "class": "Caster",
+      "rarity": "Common",
+      "hp": 120,
+      "attack": 35,
+      "defense": 6,
+      "speed": 1.3,
+      "weakTo": [
+        "Ice"
+      ],
+      "prefab": "Assets/Prefabs/Characters/Enemies/Imp.prefab"
     },
     {
       "name": "Elder Treant",
@@ -2063,7 +2179,8 @@ renderRules(); updateStatus();
       "speed": 0.6,
       "weakTo": [
         "Fire"
-      ]
+      ],
+      "prefab": "Assets/Prefabs/Characters/Bosses/ElderTreant.prefab"
     },
     {
       "name": "Ember King",
@@ -2077,7 +2194,8 @@ renderRules(); updateStatus();
       "weakTo": [
         "Ice",
         "Water"
-      ]
+      ],
+      "prefab": "Assets/Prefabs/Characters/Bosses/EmberKing.prefab"
     },
     {
       "name": "Rime Wyrm",
@@ -2090,7 +2208,8 @@ renderRules(); updateStatus();
       "speed": 1.1,
       "weakTo": [
         "Fire"
-      ]
+      ],
+      "prefab": "Assets/Prefabs/Characters/Bosses/RimeWyrm.prefab"
     }
   ],
   "worlds": [
@@ -2454,7 +2573,8 @@ renderRules(); updateStatus();
       },
       "enemies": [
         "Imp",
-        "Imp"
+        "Imp",
+        "Lava Hound"
       ]
     }
   ],
