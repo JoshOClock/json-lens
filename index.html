@@ -104,7 +104,8 @@ button:disabled{opacity:.45;cursor:default}
 .bt{height:12px;background:var(--row-line);border-radius:0 4px 4px 0;overflow:hidden}
 .bf{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
 .bstack{display:flex;flex-direction:column;gap:2px}.cbar.two .bt{height:8px}.cbar.two .bv{font-size:11px;line-height:1.15}
-.ctools{display:flex;gap:6px;margin:-2px 0 10px}
+.ctools{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
+.cpath{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.csep{color:var(--faint)}
 .csel{height:26px;padding:0 6px;font:inherit;font-size:12px;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:6px}
 .vs{color:var(--dim);font-weight:400}
 .clegend em{font-style:normal;margin-left:auto}.clegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--dim);margin-bottom:6px}
@@ -747,15 +748,28 @@ function chartsHtml(s){
   const num = (n, k) => n.vals[k] && typeof n.vals[k].v === 'number' ? n.vals[k].v : undefined;
   return '<div class="charts">' + cols.map(c => {
     const ch = chartOf(sec, c), type = CHART_TYPES[ch.type] ? ch.type : 'bar';
-    // rows come from a whole level, or from one folder picked by its path (like Human › Inventory)
-    const fdirs = []; const findF = (n, trail) => n.children.forEach(ch => { if (!ch.children.length || ch.visible === false) return; const t = [...trail, ch.label + (ch.flatKey ? ' › ' + prettyName(ch.flatKey) : '')]; fdirs.push({ n: ch, t }); findF(ch, t); });
-    findF(s.node, []);
-    const from = ch.from && fdirs.find(f => f.n.jpath === ch.from);
-    const lv = from ? -1 : Math.min(Math.max(1, +ch.level || 1), levels.length) - 1;
-    const rows = from ? sortedChildren(from.n, sort).filter(n => n.visible !== false) : levels[lv] || [];
-    const levelSel = levels.length > 1 ? `<select class="csel" data-clevel="${esc(sec)}" data-ccol="${esc(c)}" aria-label="Rows to chart">
-      <optgroup label="Every folder">${levels.map((l, i) => `<option value="${i + 1}"${i === lv ? ' selected' : ''}>${i === 0 ? 'Top rows' : i === 1 ? 'All rows inside' : `All at level ${i + 1}`} (${l.length})</option>`).join('')}</optgroup>
-      <optgroup label="One folder">${fdirs.slice(0, 300).map(f => `<option value="f:${esc(f.n.jpath)}"${from && from.n === f.n ? ' selected' : ''}>${'\u00a0\u00a0'.repeat(f.t.length - 1)}${esc(f.t.join(' › '))} (${f.n.children.length})</option>`).join('')}</optgroup></select>` : '';
+    // rows to chart: pick a row, then a row inside it, and so on, like a filter. Stored by name so dragging rows keeps it.
+    const path = Array.isArray(ch.path) ? ch.path : (+ch.level >= 2 ? [] : []);
+    const deep = ch.deep || (!Array.isArray(ch.path) && +ch.level >= 2);
+    const leaves = n => { const out = []; const w = x => x.children.forEach(k => { if (k.visible === false) return; if (k.children.length) w(k); else out.push(k); }); w(n); return out; };
+    const nameOf = n => n.label + (n.flatKey ? ' › ' + prettyName(n.flatKey) : '');
+    let at = s.node; const steps = [], trail = [];
+    for (let i = 0; i <= path.length; i++){
+      const kids = sortedChildren(at, sort).filter(k => k.visible !== false && k.children.length);
+      const inside = leaves(at).length, here = at.children.filter(k => k.visible !== false).length;
+      const pick = i < path.length ? kids.find(k => k.label === path[i]) : null;
+      const isLast = i === path.length || !pick;
+      if (kids.length) steps.push(`<select class="csel" data-cpath="${esc(sec)}" data-ccol="${esc(c)}" data-step="${i}" aria-label="${i ? 'Rows in ' + esc(at.label) : 'Rows to chart'}">
+        <option value=""${isLast && !deep ? ' selected' : ''}>${i ? `All in ${esc(nameOf(at))}` : 'Top rows'} (${here})</option>
+        ${kids.length && inside !== here ? `<option value="*"${isLast && deep ? ' selected' : ''}>Every row inside (${inside})</option>` : ''}
+        ${kids.length ? `<optgroup label="Pick a row">${kids.map(k => `<option value="r:${esc(k.label)}"${pick === k ? ' selected' : ''}>${esc(nameOf(k))} (${k.children.length})</option>`).join('')}</optgroup>` : ''}</select>`);
+      if (isLast) break;
+      trail.push(nameOf(pick)); at = pick;
+    }
+    const from = trail.length ? { t: trail } : null;
+    const lv = deep ? 1 : 0;
+    const rows = deep ? leaves(at) : sortedChildren(at, sort).filter(n => n.visible !== false);
+    const levelSel = steps.length ? `<span class="cpath">${steps.join('<span class="csep">›</span>')}</span>` : '';
     const vs = ch.vs && ch.vs !== c && numCols.includes(ch.vs) ? ch.vs : undefined;
     const pts = rows.map(n => ({ n, v: num(n, c), b: vs ? num(n, vs) : undefined })).filter(p => p.v !== undefined || p.b !== undefined);
     const CAP = 200, shown = pts.slice(0, CAP);
@@ -1695,8 +1709,11 @@ window.addEventListener('beforeunload', e => { if (undoStack.length !== savedAt)
 wrapEl.addEventListener('change', e => {
   const cs = e.target.closest('.csel');
   if (cs){
-    const ch = chartOf(cs.dataset.ctype || cs.dataset.cvs || cs.dataset.clevel, cs.dataset.ccol); if (!ch) return;
-    if (cs.dataset.ctype) ch.type = cs.value; else if (cs.dataset.clevel){ if (cs.value.startsWith('f:')){ ch.from = cs.value.slice(2); delete ch.level; } else { ch.level = +cs.value; delete ch.from; } } else if (cs.value) ch.vs = cs.value; else delete ch.vs;
+    const ch = chartOf(cs.dataset.ctype || cs.dataset.cvs || cs.dataset.cpath, cs.dataset.ccol); if (!ch) return;
+    if (cs.dataset.ctype) ch.type = cs.value; else if (cs.dataset.cpath){
+      const i = +cs.dataset.step; ch.path = (Array.isArray(ch.path) ? ch.path : []).slice(0, i); delete ch.level; delete ch.from;
+      if (cs.value.startsWith('r:')){ ch.path.push(cs.value.slice(2)); delete ch.deep; } else if (cs.value === '*') ch.deep = true; else delete ch.deep;
+    } else if (cs.value) ch.vs = cs.value; else delete ch.vs;
     saveRules(); render(); return;
   }
   const fs = e.target.closest('.footsel'); if (!fs) return;
