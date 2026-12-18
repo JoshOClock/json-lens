@@ -1,6 +1,6 @@
 # json-lens
 
-A JSON viewer for people who don't read JSON. It shows any JSON file as a tree-table: folders you can expand, columns for each field, and spreadsheet-style highlight rules.
+A JSON viewer and editor for people who don't read JSON. It shows any JSON file as a tree-table: folders you can expand, columns for each field, and spreadsheet-style highlight rules.
 
 It's meant for game data and tool exports: hand a JSON file to someone who doesn't open code editors and they can still read it, sort it and spot problems.
 
@@ -19,6 +19,8 @@ No build step and no dependencies. It's one HTML file.
 - **Highlight rules.** Pick a column, a condition (`>`, `>=`, `<`, `<=`, `=`, `!=`, `contains`, `is empty`), a value and a color. Values like `10MB` or `512KB` work for size columns. Rules run top to bottom and the first match colors the cell.
 - **Warnings that bubble up.** Rules with **Warn** checked add a count badge to the row and to every parent folder, so you can follow the trail down to the problem.
 - **Sorting.** Click a column header to sort that section, like a spreadsheet. Click again to reverse, and a third time to go back to file order. Sorting never changes the file: a banner on the section says what it's sorted by and has a **Back to file order** button, and each row shows its position in the file (#3) while sorted. Empty values always sort last.
+- **Editing like a spreadsheet.** Click a cell and start typing, press Enter, or double-click. Arrow keys move, Tab and Enter save and move on, Esc cancels, Delete clears a value (removes the field). Yes/no cells flip on double-click. Numbers stay numbers: typing text into a number column is refused. Folder cells that show totals can't be edited, since the values belong to the rows inside.
+- **Change tracking.** Edited cells get an orange corner, and the top bar shows how many changes aren't saved yet. **Undo** or Ctrl+Z steps back one edit. **Download JSON** saves the edited file with 2-space indents, and **Copy JSON** copies it. New fields are added at the end of their object.
 - **Search.** Filters to matching rows and keeps their parent folders visible.
 
 Rules are saved in the browser. **Copy rules** copies them as JSON.

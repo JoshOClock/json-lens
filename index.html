@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>json-lens</title>
-<meta name="claude:search" content="A JSON viewer that shows any JSON file as expandable tables, one per section, each with its own pinned column headers you can click to sort, plus spreadsheet-style highlight rules. Drop a JSON file or load a sample of game data with heroes, worlds and items. Similar to a file explorer crossed with Excel conditional formatting.">
+<meta name="claude:search" content="A JSON viewer and editor that shows any JSON file as expandable tables, one per section, each with its own pinned column headers you can click to sort, spreadsheet-style cell editing with undo, and highlight rules. Drop a JSON file or load a sample of game data with heroes, worlds and items. Similar to a file explorer crossed with Excel conditional formatting.">
 <style>
 :root{
   --bg:#1e1f22;--panel:#26272b;--title:#2f3136;--row:#2b2c30;--row2:#28292d;--line:#3a3b40;
@@ -23,7 +23,9 @@ select,input[type=text]{background:#1b1c1f;border:1px solid var(--line);border-r
 .bar{display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .bar h1{font-size:15px;margin:0 8px 0 0;font-weight:600}
 .bar .file{color:var(--dim)}
-.viewonly{font-size:11px;font-weight:600;color:#9ec1ff;background:#22314f;border:1px solid #34508a;padding:2px 8px;border-radius:999px;margin-right:auto}
+.status{font-size:11px;font-weight:600;color:var(--dim);background:#2c2d31;border:1px solid var(--line);padding:2px 8px;border-radius:999px;margin-right:auto}
+.status.dirty{color:#ffc078;background:#4a3213;border-color:#7a5520}
+button:disabled{opacity:.45;cursor:default}
 .bar input[type=text]{width:200px}
 .bar label{color:var(--dim);display:flex;gap:6px;align-items:center}
 .main{flex:1;display:flex;min-height:0;flex-wrap:wrap}
@@ -55,6 +57,12 @@ select,input[type=text]{background:#1b1c1f;border:1px solid var(--line);border-r
 .row.stick.sel{background:var(--sel)}
 .cell.num{text-align:right;font-variant-numeric:tabular-nums}
 .cell.rolled{font-style:italic;color:var(--dim)}
+.cell{position:relative;scroll-margin-top:110px;scroll-margin-left:40px}
+.cell.cur{outline:2px solid var(--accent);outline-offset:-2px}
+.cell.edited::after{content:"";position:absolute;top:0;right:0;border-top:7px solid var(--orange);border-left:7px solid transparent}
+.cell input.ed{position:absolute;inset:0;width:100%;height:100%;border:2px solid var(--accent);border-radius:0;background:#14151a;color:var(--text);padding:3px 10px;font:inherit;outline:none}
+.cell input.ed.bad{border-color:var(--red)}
+.cell.num input.ed{text-align:right}
 .name{display:flex;align-items:center;gap:6px}
 .pos{min-width:22px;font-size:11px;color:#6f7177;text-align:right;flex:none}
 .tog{width:16px;color:var(--dim);cursor:pointer;text-align:center;flex:none}
@@ -82,7 +90,7 @@ select,input[type=text]{background:#1b1c1f;border:1px solid var(--line);border-r
   <div class="bar">
     <h1>json-lens</h1>
     <span class="file" id="fileName">No file loaded</span>
-    <span class="viewonly" title="Sorting, searching and rules only change what you see. The JSON file is never edited.">View only</span>
+    <span class="status" id="status" title="Sorting, searching and rules never change the file. Only cell edits do.">No changes</span>
     <input type="text" id="search" placeholder="Search" aria-label="Search">
     <label for="totals">Folder values</label>
     <select id="totals">
@@ -95,6 +103,9 @@ select,input[type=text]{background:#1b1c1f;border:1px solid var(--line);border-r
     <button id="collapseAll">Collapse all</button>
     <button id="openBtn" class="primary">Open JSON</button>
     <button id="sampleBtn">Load sample</button>
+    <button id="undoBtn" disabled title="Undo (Ctrl+Z)">Undo</button>
+    <button id="copyBtn" disabled>Copy JSON</button>
+    <button id="saveBtn" disabled>Download JSON</button>
     <input type="file" id="fileInput" accept=".json,application/json" hidden>
   </div>
   <div class="main">
@@ -107,6 +118,7 @@ select,input[type=text]{background:#1b1c1f;border:1px solid var(--line);border-r
       <button id="addRule">+ Add rule</button>
       <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. A rule applies in every section that has that column. Rules with Warn checked add a count badge to the row and every folder above it.</p>
       <p class="hint">Click a column header to sort that section. Sorting is view only: the file keeps its order, and each row shows its file position while sorted.</p>
+      <p class="hint">To edit, click a cell and start typing, press Enter, or double-click. Arrow keys move, Tab and Enter save and move on, Esc cancels, Delete clears. Edited cells get an orange corner. Ctrl+Z undoes.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="exportRules">Copy rules</button>
         <button id="resetRules">Reset rules</button>
@@ -125,6 +137,8 @@ let sorts = {};               // section path -> { col, dir }
 let query = '', totalsMode = 'off';
 let columnTypes = {};
 const byPath = new Map();
+let dataRoot = null, currentName = '', undoStack = [], savedAt = 0, selCell = null;  // selCell: { path, col }
+let editedKeys = new Map();   // "path|col" -> number of edits still in the undo stack
 const COLORS = ['red','orange','yellow','green','blue','purple','gray'];
 const OPS = ['>','>=','<','<=','=','!=','contains','is empty'];
 const LABEL_KEYS = ['name','label','title','id'];
@@ -180,7 +194,7 @@ function labelFor(v, fallback){
 }
 function build(value, fallbackLabel, path){
   const lab = labelFor(value, fallbackLabel);
-  const node = { label: lab.text, path, fields: {}, children: [] };
+  const node = { label: lab.text, path, fields: {}, children: [], labKey: lab.key, src: (isContainer(value) && !Array.isArray(value)) ? value : null };
   if (Array.isArray(value)){
     value.forEach((v, i) => node.children.push(build(v, `[${i}]`, `${path}[${i}]`)));
   } else if (isContainer(value)){
@@ -335,7 +349,8 @@ function rowHtml(node, depth, cols, sorted, odd, open){
   const pos = sorted ? `<span class="pos" title="Position in the file">#${node.pos}</span>` : '';
   const cls = ['row', odd ? 'odd' : '', open ? 'stick' : '', selected === node.path ? 'sel' : ''].join(' ').replace(/\s+/g, ' ').trim();
   const style = open ? ` style="top:${STICK_TOP + depth * ROW_H}px"` : '';
-  let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" title="${esc(node.path)}"><div class="cell" role="cell"><div class="name" style="padding-left:${depth * 18}px">`
+  const mark = c => (selCell && selCell.path === node.path && selCell.col === c ? ' cur' : '') + (editedKeys.has(node.path + '|' + c) ? ' edited' : '');
+  let html = `<div role="row" class="${cls}"${style} data-path="${esc(node.path)}" title="${esc(node.path)}"><div class="cell${mark('__label')}" role="cell" data-col="__label"><div class="name" style="padding-left:${depth * 18}px">`
     + `${pos}<span class="tog" data-tog="1">${hasKids ? (open ? '▾' : '▸') : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}</div></div>`;
   for (const c of cols){
     const cell = node.vals[c];
@@ -345,7 +360,7 @@ function rowHtml(node, depth, cols, sorted, odd, open){
     if (node.colors[c]) k.push('c-' + node.colors[c]);
     // a rule that matched a missing value shows a visible "empty" so the color has something to land on
     const text = cell && fmtCell(cell.v, c) !== '' ? esc(fmtCell(cell.v, c)) : (node.colors[c] ? '<i>empty</i>' : '');
-    html += `<div role="cell" class="${k.join(' ')}">${text}</div>`;
+    html += `<div role="cell" class="${k.join(' ')}${mark(c)}" data-col="${esc(c)}">${text}</div>`;
   }
   return html + '</div>';
 }
@@ -353,6 +368,7 @@ function rowHtml(node, depth, cols, sorted, odd, open){
 // ---------- load ----------
 function index(node){ byPath.set(node.path, node); node.children.forEach(index); }
 function load(data, name){
+  dataRoot = data; currentName = name; undoStack = []; savedAt = 0; editedKeys = new Map(); selCell = null;
   root = build(data, name.replace(/\.json$/i, ''), '$');
   // each top-level container is a section with its own columns; a flat array or object is one section
   const tops = root.children.some(c => c.children.length) ? root.children : [root];
@@ -366,7 +382,7 @@ function load(data, name){
   // open everything when the file is small
   if (byPath.size < 300) byPath.forEach((n, p) => { if (n.children.length) expanded.add(p); });
   document.getElementById('fileName').textContent = name;
-  refresh(); renderRules();
+  refresh(); renderRules(); updateStatus();
 }
 function refresh(){
   if (!root) return;
@@ -442,14 +458,173 @@ document.getElementById('tableWrap').addEventListener('click', e => {
   }
   const tr = e.target.closest('.row[data-path]'); if (!tr) return;
   const p = tr.dataset.path;
-  if (e.target.closest('[data-tog]') || e.detail === 2) expanded.has(p) ? expanded.delete(p) : expanded.add(p);
-  selected = p;
-  render();
+  if (e.target.closest('[data-tog]')){ expanded.has(p) ? expanded.delete(p) : expanded.add(p); selected = p; render(); return; }
+  const cell = e.target.closest('.cell[data-col]'); if (!cell || e.target.closest('input.ed')) return;
+  select(p, cell.dataset.col);
+  if (e.detail === 2) startEdit();
 });
 document.getElementById('expandAll').onclick = () => { collapsedSections.clear(); byPath.forEach((n, p) => { if (n.children.length) expanded.add(p); }); render(); };
 document.getElementById('collapseAll').onclick = () => { expanded = new Set(); render(); };
 document.getElementById('search').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); render(); });
 document.getElementById('totals').addEventListener('change', e => { totalsMode = e.target.value; refresh(); });
+
+// ---------- editing ----------
+const wrapEl = document.getElementById('tableWrap');
+function cellEl(sc){ return sc && wrapEl.querySelector(`.row[data-path="${CSS.escape(sc.path)}"] > .cell[data-col="${CSS.escape(sc.col)}"]`); }
+function select(path, col){
+  wrapEl.querySelectorAll('.cell.cur').forEach(c => c.classList.remove('cur'));
+  wrapEl.querySelectorAll('.row.sel').forEach(r => r.classList.remove('sel'));
+  selCell = { path, col }; selected = path;
+  const c = cellEl(selCell);
+  if (c){ c.classList.add('cur'); c.parentElement.classList.add('sel'); c.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+}
+// what a cell edit writes to: the field key in the source object, or null when the cell can't be edited
+function editKey(node, col){
+  if (!node || !node.src) return null;
+  if (col === '__label') return node.labKey;
+  // folder cells showing totals belong to the children, not the folder
+  if (node.children.length && node.fields[col] === undefined) return null;
+  return col;
+}
+function rawText(v){ return v === undefined || v === null ? '' : String(v); }
+function parseInput(text, node, col){
+  const old = col === '__label' ? node.label : node.fields[col];
+  const t = text.trim();
+  if (t === '') return { remove: col !== '__label', value: '' };
+  const kind = typeof old !== 'undefined' ? typeof old : columnTypes[col];
+  if (kind === 'number'){ const n = Number(t.replace(/,/g, '')); return isNaN(n) ? { error: true } : { value: n }; }
+  if (kind === 'boolean'){
+    if (/^(true|yes|y|1|✓)$/i.test(t)) return { value: true };
+    if (/^(false|no|n|0|✗)$/i.test(t)) return { value: false };
+    return { error: true };
+  }
+  return { value: col === '__label' && typeof old === 'number' && !isNaN(Number(t)) ? Number(t) : t };
+}
+function setField(node, col, value, remove){
+  const key = editKey(node, col);
+  const had = Object.prototype.hasOwnProperty.call(node.src, key);
+  const before = node.src[key];
+  if (!remove && had && before === value) return;
+  if (remove && !had) return;
+  undoStack.push({ path: node.path, col, key, had, before });
+  const k = node.path + '|' + col; editedKeys.set(k, (editedKeys.get(k) || 0) + 1);
+  writeField(node, col, key, remove ? undefined : value, !remove);
+}
+function writeField(node, col, key, value, present){
+  if (present) node.src[key] = value; else delete node.src[key];
+  if (col === '__label') node.label = rawText(value);
+  else if (present) node.fields[col] = value; else delete node.fields[col];
+  refresh(); updateStatus();
+}
+function undo(){
+  const u = undoStack.pop(); if (!u) return;
+  const node = byPath.get(u.path); if (!node) return;
+  const k = u.path + '|' + u.col, n = (editedKeys.get(k) || 1) - 1;
+  n ? editedKeys.set(k, n) : editedKeys.delete(k);
+  // undoing past the last download means the downloaded file no longer matches what's on screen
+  if (savedAt > undoStack.length) savedAt = -1;
+  selCell = { path: u.path, col: u.col };
+  writeField(node, u.col, u.key, u.before, u.had);
+}
+function updateStatus(){
+  const el = document.getElementById('status');
+  const n = savedAt < 0 ? -1 : undoStack.length - savedAt;
+  el.textContent = !dataRoot ? 'No file' : n < 0 ? 'Unsaved changes' : n > 0 ? `${n} unsaved change${n === 1 ? '' : 's'}` : (undoStack.length ? 'All changes saved' : 'No changes');
+  el.classList.toggle('dirty', n !== 0);
+  document.getElementById('undoBtn').disabled = !undoStack.length;
+  document.getElementById('copyBtn').disabled = !dataRoot;
+  document.getElementById('saveBtn').disabled = !dataRoot;
+}
+let editing = null;
+function startEdit(firstChar){
+  const node = selCell && byPath.get(selCell.path), col = selCell && selCell.col;
+  const key = editKey(node, col);
+  const c = cellEl(selCell);
+  if (!c || !key){ if (c && col === '__label' && node.children.length && firstChar === undefined){ expanded.has(node.path) ? expanded.delete(node.path) : expanded.add(node.path); render(); } return; }
+  const cur = col === '__label' ? node.src[key] : node.fields[col];
+  // booleans flip instead of opening a text box
+  if (typeof cur === 'boolean' && firstChar === undefined){ setField(node, col, !cur, false); return; }
+  const input = document.createElement('input');
+  input.className = 'ed'; input.type = 'text'; input.setAttribute('aria-label', 'Edit ' + (col === '__label' ? 'name' : prettyName(col)));
+  input.value = firstChar !== undefined ? firstChar : rawText(cur);
+  c.appendChild(input); input.focus();
+  if (firstChar === undefined) input.select();
+  editing = { input, node, col };
+}
+function finishEdit(save, move){
+  if (!editing) return true;
+  const { input, node, col } = editing;
+  if (save){
+    const r = parseInput(input.value, node, col);
+    if (r.error){ input.classList.add('bad'); input.title = 'Not a valid ' + (columnTypes[col] || 'value'); return false; }
+    editing = null;
+    setField(node, col, r.value, r.remove);
+  } else editing = null;
+  if (input.isConnected) input.remove();
+  if (!save) render();
+  if (move) moveSel(move[0], move[1]);
+  wrapEl.focus({ preventScroll: true });
+  return true;
+}
+function moveSel(dr, dc){
+  if (!selCell) return;
+  const rows = [...wrapEl.querySelectorAll('.row[data-path]')];
+  let ri = rows.findIndex(r => r.dataset.path === selCell.path); if (ri < 0) return;
+  let cells = [...rows[ri].querySelectorAll(':scope > .cell[data-col]')];
+  let ci = cells.findIndex(c => c.dataset.col === selCell.col);
+  if (dc){
+    ci += dc;
+    if (ci < 0 || ci >= cells.length){ ri += dc; if (ri < 0 || ri >= rows.length) return; cells = [...rows[ri].querySelectorAll(':scope > .cell[data-col]')]; ci = dc > 0 ? 0 : cells.length - 1; }
+    return select(rows[ri].dataset.path, cells[ci].dataset.col);
+  }
+  ri += dr; if (ri < 0 || ri >= rows.length) return;
+  cells = [...rows[ri].querySelectorAll(':scope > .cell[data-col]')];
+  // same column if the next row has it (it may be in another section), otherwise the name
+  const target = cells.find(c => c.dataset.col === selCell.col) || cells[0];
+  select(rows[ri].dataset.path, target.dataset.col);
+}
+wrapEl.tabIndex = 0;
+wrapEl.addEventListener('keydown', e => {
+  if (editing && e.target === editing.input){
+    if (e.key === 'Enter'){ e.preventDefault(); finishEdit(true, [e.shiftKey ? -1 : 1, 0]); }
+    else if (e.key === 'Tab'){ e.preventDefault(); finishEdit(true, [0, e.shiftKey ? -1 : 1]); }
+    else if (e.key === 'Escape'){ e.preventDefault(); finishEdit(false); }
+    return;
+  }
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); undo(); return; }
+  if (!selCell) return;
+  const moves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  if (moves[e.key]){ e.preventDefault(); moveSel(...moves[e.key]); }
+  else if (e.key === 'Tab'){ e.preventDefault(); moveSel(0, e.shiftKey ? -1 : 1); }
+  else if (e.key === 'Enter' || e.key === 'F2'){ e.preventDefault(); startEdit(); }
+  else if (e.key === 'Delete' || e.key === 'Backspace'){
+    e.preventDefault();
+    const node = byPath.get(selCell.path);
+    if (selCell.col !== '__label' && editKey(node, selCell.col)) setField(node, selCell.col, undefined, true);
+  }
+  else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey){ e.preventDefault(); startEdit(e.key); }
+});
+wrapEl.addEventListener('focusout', e => { if (editing && e.target === editing.input && !finishEdit(true)) editing.input.focus(); });
+document.addEventListener('keydown', e => {
+  // Ctrl+Z also works when focus is on the page itself
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && e.target === document.body){ e.preventDefault(); undo(); }
+});
+document.getElementById('undoBtn').onclick = undo;
+const jsonText = () => JSON.stringify(dataRoot, null, 2) + '\n';
+document.getElementById('copyBtn').onclick = async e => {
+  const btn = e.currentTarget;
+  try { await navigator.clipboard.writeText(jsonText()); btn.textContent = 'Copied'; }
+  catch (err){ btn.textContent = 'Copy failed'; }
+  setTimeout(() => { btn.textContent = 'Copy JSON'; }, 1500);
+};
+document.getElementById('saveBtn').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([jsonText()], { type: 'application/json' }));
+  a.download = currentName || 'data.json'; a.click();
+  savedAt = undoStack.length; updateStatus();
+};
+window.addEventListener('beforeunload', e => { if (undoStack.length !== savedAt){ e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- file open / drop ----------
 const fileInput = document.getElementById('fileInput');
@@ -467,7 +642,7 @@ window.addEventListener('drop', e => {
 
 // ---------- sample ----------
 document.getElementById('sampleBtn').onclick = () => load(JSON.parse(document.getElementById('sample').textContent), 'game_data_sample.json');
-renderRules();
+renderRules(); updateStatus();
 }
 </script>
 <!-- Same data as samples/game_data_sample.json, kept inline so Load sample works when the page is opened from disk. -->
