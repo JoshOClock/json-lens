@@ -98,6 +98,9 @@ button:disabled{opacity:.45;cursor:default}
 .listed select{height:28px;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit;padding:0 6px}
 .listed .lrm{width:28px;height:28px;padding:0}
 .listed .lfoot{display:flex;gap:6px;align-items:center;margin-top:10px}.listed .lgap{flex:1}
+.hexc{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.swatch{display:inline-block;width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.45);flex:none}
+.colorpick{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;left:0;bottom:0}
 .apath{display:inline-flex;align-items:center;gap:5px}.ficon{width:12px;height:12px;flex:none;color:var(--dim)}
 .badit{color:var(--red);text-decoration:underline wavy var(--red);text-underline-offset:4px}
 .sep{color:var(--faint)}
@@ -253,7 +256,7 @@ button:disabled{opacity:.45;cursor:default}
 .pop .msg{min-height:16px;margin:8px 0 0}
 
 .drop{position:fixed;inset:0;background:rgba(76,141,255,.15);border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;font-size:20px;z-index:9}
-.drop.on{display:flex}
+.drop.on{display:flex}.drop>div{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;max-width:420px;padding:28px 32px;border-radius:14px;background:var(--panel);box-shadow:0 10px 40px rgba(0,0,0,.25)}.drop span{font-size:14px;color:var(--dim);line-height:1.5}
 .empty-state{padding:60px 20px;text-align:center;color:var(--dim)}
 .splash{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;background:var(--code-bg)}
 .splash[hidden]{display:none}
@@ -344,7 +347,7 @@ Or drop a .json file anywhere on the page. Nothing leaves your browser."></texta
     <input type="file" id="ruleFile" accept=".json,application/json" hidden>
   </div>
 </div>
-<div class="drop" id="drop">Drop JSON to open</div>
+<div class="drop" id="drop"><div><b>Drop to open</b><span>A JSON file opens as tables. A .tunebook.json rules file applies its rules. Drop both together to open a file with its rules.</span></div></div>
 
 <script>
 'use strict';
@@ -609,6 +612,8 @@ function siblingKeys(node){
   return p._keys;
 }
 // a number column holding a value like "125" (quoted), which games often read wrong
+// "#FFD43B", "#fd4" or "#FFD43B80": shown with a color block, edited with the color picker
+const isHexColor = v => typeof v === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v);
 const isAssetPath = v => typeof v === 'string' && /^(Assets|Packages)\/.+\.[a-z0-9]+$/i.test(v);
 const FILE_ICON = '<svg class="ficon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5l3.5 3.5v9.5h-8.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9 1.5v3.5h3.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const isTextNumber = (v, col) => typeof v === 'string' && columnTypes[col] === 'number' && v.trim() !== '' && !isNaN(Number(v));
@@ -675,7 +680,7 @@ function render(){
   if (!root) return;
   let html = '';
   const info = Object.entries(root.fields);
-  if (info.length && !query) html += '<div class="kv">' + info.map(([k, v]) => `<span>${esc(prettyName(k))}<b>${esc(fmtCell(v, k))}</b></span>`).join('') + '</div>';
+  if (info.length && !query) html += '<div class="kv">' + info.map(([k, v]) => `<span>${esc(prettyName(k))}<b>${isHexColor(v) ? `<span class="hexc"><i class="swatch" style="background:${esc(v)}"></i>${esc(v)}</span>` : esc(fmtCell(v, k))}</b></span>`).join('') + '</div>';
   const views = pinViews(); pinnedSet = new Set(views.map(v => v.node.path));
   for (const v of views) html += sectionHtml(v);
   for (const s of sections) html += sectionHtml(s);
@@ -702,7 +707,7 @@ function sectionHtml(s){
   const title = s.pinned ? `<button class="pinbtn on pinmark" data-unpin="${s.pinIdx}" aria-pressed="true" title="Unpin and show these rows back in ${esc(secLabel(s.key))}" aria-label="Unpin ${esc(s.pinTitle)}">${PIN}</button><h2>${esc(s.pinTitle)}</h2>` : `<h2>${esc(node.label)}</h2>`;
   const unpin = s.pinned ? '' : secRulesBtn(rk);
   const own = s.pinned || node === root ? [] : Object.entries(node.fields);
-  const kv = own.length ? '<div class="kv seckv">' + own.map(([k, v]) => `<span>${esc(prettyName(k))}<b>${v === null ? '<i class="nullv">null</i>' : esc(fmtCell(v, k))}</b></span>`).join('') + '</div>' : '';
+  const kv = own.length ? '<div class="kv seckv">' + own.map(([k, v]) => `<span>${esc(prettyName(k))}<b>${v === null ? '<i class="nullv">null</i>' : isHexColor(v) ? `<span class="hexc"><i class="swatch" style="background:${esc(v)}"></i>${esc(v)}</span>` : esc(fmtCell(v, k))}</b></span>`).join('') + '</div>' : '';
   let html = `<div class="section${s.pinned ? ' pinned' : ''}"><div class="sectitle" data-sec="${esc(node.path)}" data-jpath="${esc(node.jpath)}"><span class="tog${closed ? '' : ' open'}">${CHEV}</span>${title}<span class="count">${node.children.length}</span>${warn}${unpin}${note}</div>${closed ? '' : kv}`;
   if (closed) return html + '</div>';
   const head = c => {
@@ -924,6 +929,7 @@ function rowHtml(node, depth, cols, sorted, odd, open, away){
       : node.badRef && node.badRef[c] ? `<span class="badit" title="Not a row in ${esc(secLabel(node.badRef[c]))}">${esc(fmtCell(it.text, c))}</span>` : esc(fmtCell(it.text, c))).join('<span class="sep">, </span>');
     // a Unity asset path shows as its file name with a file icon; the full path is in the tooltip
     const raw = node.fields[c];
+    if (!items && isHexColor(raw)) text = `<span class="hexc"><i class="swatch" style="background:${esc(raw)}"></i>${esc(raw)}</span>`;
     if (!items && isAssetPath(raw)) text = `<span class="apath" title="${esc(raw)}&#10;Unity asset path. The Unity version of Tunebook pings it in the Project window.">${FILE_ICON}${esc(raw.split('/').pop())}</span>`;
     const link = node.links && node.links[c];
     if (link) text = `<span class="linked">${text}<button class="jump" data-jump="${esc(link.path)}" aria-label="Go to ${esc(link.label)}" title="Go to ${esc(link.label)}">↗</button></span>`;
@@ -1250,7 +1256,18 @@ function readRulesFile(text){
 document.getElementById('ruleFile').onchange = e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const fr = new FileReader();
-  fr.onload = () => {
+  fr.onload = () => applyRulesText(fr.result, f.name);
+  fr.readAsText(f);
+};
+// a rules file: named *.tunebook.json, or an object holding only Tunebook's own keys
+const RULE_KEYS = ['rules', 'folders', 'references', 'charts', 'pins'];
+function isRulesFile(name, text){
+  if (/\.tunebook\.json$/i.test(name)) return true;
+  try { const j = JSON.parse(text); return !!j && !Array.isArray(j) && typeof j === 'object' && Array.isArray(j.rules) && Object.keys(j).every(k => RULE_KEYS.includes(k)); } catch(e){ return false; }
+}
+function applyRulesText(text, fileName){
+  const fr = { result: text }, f = { name: fileName };
+  {
     let list;
     try { list = readRulesFile(fr.result); }
     catch (err){ document.getElementById('sideMsg').textContent = 'Could not read ' + f.name + ': ' + err.message; return; }
@@ -1276,9 +1293,8 @@ document.getElementById('ruleFile').onchange = e => {
     try { const j = JSON.parse(fr.result); pins = j && Array.isArray(j.pins) ? j.pins.filter(t => t && typeof t.section === 'string' && Array.isArray(t.path)) : []; } catch(e){}
     saveRules(); refresh(); renderRules();
     document.getElementById('sideMsg').textContent = `Loaded ${next.length} rule${next.length === 1 ? '' : 's'} from ${f.name}.`;
-  };
-  fr.readAsText(f);
-};
+  }
+}
 
 // side panel: every rule in the file, grouped by section and column
 function renderRules(){
@@ -1758,6 +1774,8 @@ function startEdit(firstChar){
   const cur = node.prim ? node.value : col === '__label' ? node.src[key] : node.fields[col];
   // booleans flip instead of opening a text box
   if (typeof cur === 'boolean' && firstChar === undefined){ setField(node, col, !cur, false); return; }
+  // hex colors open the color picker; typing still edits the text
+  if (isHexColor(cur) && firstChar === undefined){ openColorPicker(c, node, col, cur); return; }
   const sec = sectionOf(node), target = col !== '__label' && sec && refOf(sec.jpath, col);
   if (target && (Array.isArray(cur) || columnTypes[col] === 'list')){ openListEditor(c, node, col, target, Array.isArray(cur) ? cur : []); return; }
   if (target){
@@ -1788,6 +1806,23 @@ function refNames(target){
   const names = []; const walk = n => { names.push(n.label); n.children.forEach(walk); };
   const ts = sections.find(x => x.node.jpath === target); if (ts) ts.node.children.forEach(walk);
   return names;
+}
+function openColorPicker(cell, node, col, cur){
+  const full = cur.length === 4 ? '#' + [...cur.slice(1)].map(x => x + x).join('') : cur.slice(0, 7);
+  const alpha = cur.length === 9 ? cur.slice(7) : '';   // the picker has no alpha, so the last two digits are kept as they are
+  const upper = cur.slice(1) === cur.slice(1).toUpperCase();
+  const pick = document.createElement('input');
+  pick.type = 'color'; pick.value = full.toLowerCase(); pick.className = 'colorpick';
+  pick.setAttribute('aria-label', 'Pick ' + prettyName(col));
+  cell.appendChild(pick);
+  pick.addEventListener('change', () => {
+    let v = pick.value + alpha;
+    if (upper) v = '#' + v.slice(1).toUpperCase();
+    pick.remove();
+    if (v !== cur) setField(node, col, v, false);
+  });
+  pick.addEventListener('blur', () => setTimeout(() => pick.isConnected && pick.remove(), 300));
+  try { pick.showPicker(); } catch(e){ pick.click(); }
 }
 function openListEditor(cell, node, col, target, cur){
   const names = refNames(target);
@@ -1943,10 +1978,19 @@ let dragDepth = 0;
 window.addEventListener('dragenter', e => { if (drag) return; e.preventDefault(); dragDepth++; drop.classList.add('on'); });
 window.addEventListener('dragleave', () => { if (--dragDepth <= 0){ dragDepth = 0; drop.classList.remove('on'); } });
 window.addEventListener('dragover', e => e.preventDefault());
-window.addEventListener('drop', e => {
+// drop a data file, a .tunebook.json rules file, or both at once: data opens first, then its rules apply
+window.addEventListener('drop', async e => {
   e.preventDefault(); dragDepth = 0; drop.classList.remove('on');
-  if (!e.dataTransfer.files.length) return;
-  const f = e.dataTransfer.files[0]; if (f) readFile(f);
+  const files = [...e.dataTransfer.files]; if (!files.length) return;
+  const texts = await Promise.all(files.map(f => f.text().then(t => ({ f, t }), () => ({ f, t: null }))));
+  const rulesFiles = texts.filter(x => x.t !== null && isRulesFile(x.f.name, x.t));
+  const data = texts.find(x => !rulesFiles.includes(x));
+  if (data){
+    let parsed;
+    try { parsed = JSON.parse(data.t); } catch(err){ readFile(data.f); return; }   // readFile shows the error
+    lensIn(parsed, data.f.name);
+  }
+  if (rulesFiles.length) applyRulesText(rulesFiles[0].t, rulesFiles[0].f.name);
 });
 
 // ---------- sample ----------
