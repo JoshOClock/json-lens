@@ -50,12 +50,7 @@
       ]
     }
   ],
-  "itemTypes": [
-    { "name": "Weapon", "slot": "Hand", "maxStack": 1 },
-    { "name": "Armor", "slot": "Body", "maxStack": 1 },
-    { "name": "Consumable", "slot": "Bag", "maxStack": 20 },
-    { "name": "Trinket", "slot": "Neck", "maxStack": 1 }
-  ],
+  "itemTypes": [ "Weapon", "Armor", "Consumable", "Trinket" ],
   "items": [
     { "name": "Iron Sword", "type": "Weapon", "rarity": "Common", "price": 80, "damage": 12, "weight": 3.0, "stackable": false },
     { "name": "Oak Shield", "type": "Armor", "rarity": "Common", "price": 60, "damage": 0, "weight": 4.5, "stackable": false },

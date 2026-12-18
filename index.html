@@ -366,13 +366,17 @@ function labelFor(v, fallback){
 const ids = new WeakMap(); let idSeq = 0;
 const uid = o => { if (!ids.has(o)) ids.set(o, 'n' + (++idSeq)); return ids.get(o); };
 // jpath is the JSON path, shown on hover. arr is the array this value sits in, when it sits in one.
-function build(value, fallbackLabel, jpath, arr){
+function build(value, fallbackLabel, jpath, arr, idx){
+  // a plain value in a list (like "Weapon" in a list of types) is a row named by the value itself
+  if (arr && !isContainer(value)){
+    return { label: rawText(value), path: 'p:' + jpath, jpath, arr, idx, value, prim: true, fields: {}, children: [], childArr: null, labKey: null, src: null };
+  }
   const lab = labelFor(value, fallbackLabel);
   const path = isContainer(value) ? uid(value) : 'p:' + jpath;
   const node = { label: lab.text, path, jpath, arr: arr || null, value, fields: {}, children: [], childArr: null, labKey: lab.key, src: (isContainer(value) && !Array.isArray(value)) ? value : null };
   if (Array.isArray(value)){
     node.childArr = value;
-    value.forEach((v, i) => node.children.push(build(v, `[${i}]`, `${jpath}[${i}]`, value)));
+    value.forEach((v, i) => node.children.push(build(v, `[${i}]`, `${jpath}[${i}]`, value, i)));
   } else if (isContainer(value)){
     const containerKeys = Object.keys(value).filter(k => isContainer(value[k]));
     // a single array of child objects (like "levels" or "children") shows as the row's direct children
@@ -380,7 +384,7 @@ function build(value, fallbackLabel, jpath, arr){
     for (const [k, v] of Object.entries(value)){
       if (k === lab.key) continue;
       if (isContainer(v)){
-        if (flatten){ node.childArr = v; v.forEach((c, i) => node.children.push(build(c, `[${i}]`, `${jpath}.${k}[${i}]`, v))); }
+        if (flatten){ node.childArr = v; v.forEach((c, i) => node.children.push(build(c, `[${i}]`, `${jpath}.${k}[${i}]`, v, i))); }
         else node.children.push(build(v, prettyName(k), `${jpath}.${k}`));
       } else node.fields[k] = v;
     }
@@ -1070,6 +1074,7 @@ function select(path, col){
 }
 // what a cell edit writes to: the field key in the source object, or null when the cell can't be edited
 function editKey(node, col){
+  if (node && node.prim) return col === '__label' ? '__prim' : null;
   if (!node || !node.src) return null;
   if (col === '__label') return node.labKey;
   // folder cells showing totals belong to the children, not the folder
@@ -1091,6 +1096,16 @@ function parseInput(text, node, col){
   return { value: col === '__label' && typeof old === 'number' && !isNaN(Number(t)) ? Number(t) : t };
 }
 function setField(node, col, value, remove){
+  if (node.prim){
+    // writes straight into the list; numbers stay numbers
+    const before = node.arr[node.idx];
+    if (typeof before === 'number' && value !== '' && !isNaN(Number(value))) value = Number(value);
+    if (before === value) return;
+    undoStack.push({ type: 'prim', path: node.path, col, arr: node.arr, idx: node.idx, before });
+    const k = node.path + '|' + col; editedKeys.set(k, (editedKeys.get(k) || 0) + 1);
+    node.arr[node.idx] = value; model(); refresh(); updateStatus();
+    return;
+  }
   const key = editKey(node, col);
   const had = Object.prototype.hasOwnProperty.call(node.src, key);
   const before = node.src[key];
@@ -1291,6 +1306,11 @@ function startHeaderEdit(th, secPath, col){
 }
 function undo(){
   const u = undoStack.pop(); if (!u) return;
+  if (u.type === 'prim'){
+    if (savedAt > undoStack.length) savedAt = -1;
+    const k = u.path + '|' + u.col, n = (editedKeys.get(k) || 1) - 1; n ? editedKeys.set(k, n) : editedKeys.delete(k);
+    u.arr[u.idx] = u.before; model(); refresh(); updateStatus(); return;
+  }
   if (u.type === 'move'){
     if (savedAt > undoStack.length) savedAt = -1;
     const n = [...byPath.values()].find(x => x.value === u.obj);
@@ -1326,7 +1346,7 @@ function startEdit(firstChar){
   const key = editKey(node, col);
   const c = cellEl(selCell);
   if (!c || !key){ if (c && col === '__label' && node.children.length && firstChar === undefined){ expanded.has(node.path) ? expanded.delete(node.path) : expanded.add(node.path); render(); } return; }
-  const cur = col === '__label' ? node.src[key] : node.fields[col];
+  const cur = node.prim ? node.value : col === '__label' ? node.src[key] : node.fields[col];
   // booleans flip instead of opening a text box
   if (typeof cur === 'boolean' && firstChar === undefined){ setField(node, col, !cur, false); return; }
   const sec = sectionOf(node), target = col !== '__label' && sec && refOf(sec.jpath, col);
@@ -1574,12 +1594,7 @@ renderRules(); updateStatus();
       ]
     }
   ],
-  "itemTypes": [
-    { "name": "Weapon", "slot": "Hand", "maxStack": 1 },
-    { "name": "Armor", "slot": "Body", "maxStack": 1 },
-    { "name": "Consumable", "slot": "Bag", "maxStack": 20 },
-    { "name": "Trinket", "slot": "Neck", "maxStack": 1 }
-  ],
+  "itemTypes": [ "Weapon", "Armor", "Consumable", "Trinket" ],
   "items": [
     { "name": "Iron Sword", "type": "Weapon", "rarity": "Common", "price": 80, "damage": 12, "weight": 3.0, "stackable": false },
     { "name": "Oak Shield", "type": "Armor", "rarity": "Common", "price": 60, "damage": 0, "weight": 4.5, "stackable": false },
