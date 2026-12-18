@@ -77,6 +77,15 @@ button:disabled{opacity:.45;cursor:default}
 .cell.rolled{font-style:italic;color:var(--dim)}
 .cell .mark{font-style:normal;font-size:11px;color:var(--faint);margin-right:2px}
 .pop .fold{display:flex;align-items:center;gap:8px;margin-bottom:10px;color:var(--dim)}
+.addcol{width:100%;margin:4px 0 2px;font-size:12px}
+@media (pointer:coarse), (max-width:700px){
+  .rb{min-height:28px;min-width:34px;padding:0 8px;font-size:12px;justify-content:center;color:var(--info-ink);border-color:var(--info-line);background:var(--info-bg)}
+  .head .cell{height:36px}
+}
+@media (max-width:600px){
+  .pop{left:8px!important;right:8px;top:auto!important;bottom:8px;width:auto;max-height:75vh}
+  .pop select,.pop input{font-size:16px}
+}
 .pop .fold select{flex:1}
 .cell{position:relative;scroll-margin-top:110px;scroll-margin-left:40px}
 .cell.cur{outline:2px solid var(--accent);outline-offset:-2px}
@@ -539,7 +548,8 @@ function sectionHtml(s){
   return html + '</div></div>';
 }
 // section title 40px + column headers 30px, then 28px per folder level
-const STICK_TOP = 70, ROW_H = 28;
+const TOUCH = matchMedia('(pointer:coarse), (max-width:700px)').matches;
+const STICK_TOP = TOUCH ? 76 : 70, ROW_H = 28;
 function rowHtml(node, depth, cols, sorted, odd, open){
   const hasKids = node.children.length > 0;
   const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s)">${node.warn}</span>` : '';
@@ -787,7 +797,7 @@ document.addEventListener('click', e => {
   if (!pop) return;
   if (!pop.el.contains(e.target)){
     // clicks on the side summary and header buttons open their own popover
-    if (!e.target.closest('[data-rules]') && !e.target.closest('.sum-col')) closeRules();
+    if (!e.target.closest('[data-rules]') && !e.target.closest('.sum-col') && !e.target.closest('.addcol')) closeRules();
     return;
   }
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -853,17 +863,26 @@ function renderRules(){
     const g = groups.get(r.section); if (!g.has(r.col)) g.set(r.col, []); if (!r.fold) g.get(r.col).push(r);
   }
   const here = new Set(sections.map(s => s.node.jpath));
-  const order = [...(groups.has('*') ? ['*'] : []), ...sections.map(s => s.node.jpath).filter(k => groups.has(k)), ...[...groups.keys()].filter(k => k !== '*' && !here.has(k))];
+  sections.forEach(s => { if (!groups.has(s.node.jpath)) groups.set(s.node.jpath, new Map()); });
+  const order = [...(groups.has('*') ? ['*'] : []), ...sections.map(s => s.node.jpath), ...[...groups.keys()].filter(k => k !== '*' && !here.has(k))];
   el.innerHTML = order.length ? order.map(sec => {
     const g = groups.get(sec);
     const live = here.has(sec) || sec === '*';
+    const s0 = sections.find(x => x.node.jpath === sec);
+    const others = s0 ? s0.cols.filter(c => !g.has(c)) : [];
     return `<div class="sum-sec">${sec === '*' ? 'Every section' : esc(secLabel(sec))}${live ? '' : ' <span class="hint">(not in this file)</span>'}</div>` +
       [...g.entries()].sort((a, b) => (a[0] === '*' ? -1 : 0) - (b[0] === '*' ? -1 : 0)).map(([col, rs]) => `<button class="sum-col" data-ssec="${esc(sec)}" data-scol="${esc(col)}"${live ? '' : ' disabled'}>
         <span class="dots">${[...new Set(rs.map(r => r.color))].map(c => `<span class="dot ${c}"></span>`).join('')}</span>
-        ${esc(colLabel(col))}<span class="n">${[rs.length ? `${rs.length} rule${rs.length === 1 ? '' : 's'}` : '', rs.some(r => r.warn) ? 'warns' : '', totalOf(sec, col) ? 'folders: ' + TOTAL_MODES[totalOf(sec, col)].toLowerCase() : ''].filter(Boolean).join(' · ')}</span></button>`).join('');
+        ${esc(colLabel(col))}<span class="n">${[rs.length ? `${rs.length} rule${rs.length === 1 ? '' : 's'}` : '', rs.some(r => r.warn) ? 'warns' : '', totalOf(sec, col) ? 'folders: ' + TOTAL_MODES[totalOf(sec, col)].toLowerCase() : ''].filter(Boolean).join(' · ')}</span></button>`).join('') +
+      (others.length ? `<select class="addcol" data-ssec="${esc(sec)}" aria-label="Set rules for another column in ${esc(secLabel(sec))}"><option value="">Another column…</option>${others.map(c => `<option value="${esc(c)}">${esc(prettyName(c))}</option>`).join('')}</select>` : '');
   }).join('') : '<p class="hint">No rules yet.</p>';
   if (pop) drawPop();
 }
+document.getElementById('ruleSummary').addEventListener('change', e => {
+  const sel = e.target.closest('.addcol'); if (!sel || !sel.value) return;
+  const col = sel.value; sel.value = '';
+  openRules(sel.dataset.ssec, col, sel);
+});
 document.getElementById('ruleSummary').addEventListener('click', e => {
   const b = e.target.closest('.sum-col'); if (!b || b.disabled) return;
   openRules(b.dataset.ssec, b.dataset.scol, b);
