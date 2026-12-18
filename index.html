@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>json-lens</title>
+<style>
+:root{
+  --bg:#1e1f22;--panel:#26272b;--row:#2b2c30;--row2:#28292d;--line:#3a3b40;
+  --text:#e6e6e6;--dim:#9a9ba1;--accent:#4c8dff;--sel:#33415c;
+  --red:#ff6b6b;--orange:#ffa94d;--yellow:#ffd43b;--green:#69db7c;--blue:#74c0fc;--purple:#e599f7;--gray:#adb5bd;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+button,select,input{font:inherit;color:inherit}
+button{background:#34363b;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{background:#3d4046}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+select,input[type=text]{background:#1b1c1f;border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+.app{display:flex;flex-direction:column;height:100%}
+.bar{display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bar h1{font-size:15px;margin:0 8px 0 0;font-weight:600}
+.bar .file{color:var(--dim);margin-right:auto}
+.bar input[type=text]{width:220px}
+.main{flex:1;display:flex;min-height:0;flex-wrap:wrap}
+.tablewrap{flex:999 1 560px;min-width:0;overflow:auto;height:100%}
+table{border-collapse:collapse;width:max-content;min-width:100%}
+th,td{padding:4px 12px;white-space:nowrap;text-align:left;border-bottom:1px solid #303136}
+th{position:sticky;top:0;background:var(--panel);color:var(--dim);font-weight:500;cursor:pointer;user-select:none;z-index:1}
+th:hover{color:var(--text)}
+th .arrow{color:var(--accent);margin-left:4px}
+tbody tr:nth-child(odd){background:var(--row)}
+tbody tr:nth-child(even){background:var(--row2)}
+tbody tr:hover{background:#34363c}
+tbody tr.sel{background:var(--sel)}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.rolled{font-style:italic}
+td.empty{color:#5c5d63}
+.name{display:flex;align-items:center;gap:6px}
+.tog{width:16px;color:var(--dim);cursor:pointer;text-align:center;flex:none}
+.icon{flex:none;width:14px;height:14px}
+.warn{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#5a3a12;color:var(--orange);font-size:11px;font-weight:600;text-align:center;flex:none}
+.c-red{color:var(--red)}.c-orange{color:var(--orange)}.c-yellow{color:var(--yellow)}.c-green{color:var(--green)}.c-blue{color:var(--blue)}.c-purple{color:var(--purple)}.c-gray{color:var(--gray)}
+.side{flex:1 1 300px;max-width:380px;border-left:1px solid var(--line);background:var(--panel);padding:14px;overflow:auto;height:100%}
+.side h2{font-size:13px;margin:0 0 10px;font-weight:600}
+.rule{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:#222326}
+.rule .full{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+.rule .full label{display:flex;gap:4px;align-items:center;color:var(--dim)}
+.rule .del{margin-left:auto;padding:3px 8px}
+.hint{color:var(--dim);font-size:12px;margin:10px 0}
+.drop{position:fixed;inset:0;background:rgba(76,141,255,.15);border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;font-size:20px;z-index:9}
+.drop.on{display:flex}
+.empty-state{padding:60px 20px;text-align:center;color:var(--dim)}
+.path{padding:6px 14px;background:var(--panel);border-top:1px solid var(--line);color:var(--dim);font-family:ui-monospace,Menlo,monospace;font-size:12px;min-height:28px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <h1>json-lens</h1>
+    <span class="file" id="fileName">No file loaded</span>
+    <input type="text" id="search" placeholder="Search" aria-label="Search">
+    <button id="expandAll">Expand all</button>
+    <button id="collapseAll">Collapse all</button>
+    <button id="openBtn" class="primary">Open JSON</button>
+    <button id="sampleBtn">Load sample</button>
+    <input type="file" id="fileInput" accept=".json,application/json" hidden>
+  </div>
+  <div class="main">
+    <div class="tablewrap" id="tableWrap">
+      <div class="empty-state">Drop a .json file anywhere, or use Open JSON.<br>Try <b>Load sample</b> for an asset size report.</div>
+    </div>
+    <aside class="side">
+      <h2>Highlight rules</h2>
+      <div id="rules"></div>
+      <button id="addRule">+ Add rule</button>
+      <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. Rules with Warn checked add a count badge to every parent folder.</p>
+      <p class="hint">Folders with no value of their own show the total of their children, in italics.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="exportRules">Export rules</button>
+        <button id="resetRules">Reset rules</button>
+      </div>
+    </aside>
+  </div>
+  <div class="path" id="pathBar"></div>
+</div>
+<div class="drop" id="drop">Drop JSON to open</div>
+
+<script>
+'use strict';
+// ---------- state ----------
+let root = null, columns = [], expanded = new Set(), selected = null;
+let sort = { col: null, dir: 1 };
+let query = '';
+const COLORS = ['red','orange','yellow','green','blue','purple','gray'];
+const OPS = ['>','>=','<','<=','=','!=','contains','is empty'];
+const LABEL_KEYS = ['name','label','title','id'];
+const isBytesCol = c => /size|bytes/i.test(c);
+
+const DEFAULT_RULES = [
+  { col:'iosFormat', op:'=', val:'RGBA32', color:'red', warn:true },
+  { col:'androidFormat', op:'=', val:'RGBA32', color:'red', warn:false },
+  { col:'iosSize', op:'>=', val:'1GB', color:'purple', warn:false },
+  { col:'iosSize', op:'>=', val:'100MB', color:'red', warn:false },
+  { col:'iosSize', op:'>=', val:'10MB', color:'orange', warn:false },
+  { col:'iosSize', op:'>=', val:'1MB', color:'yellow', warn:false },
+  { col:'iosSize', op:'>=', val:'100KB', color:'green', warn:false },
+  { col:'androidSize', op:'>=', val:'100MB', color:'red', warn:false },
+  { col:'androidSize', op:'>=', val:'10MB', color:'orange', warn:false },
+  { col:'androidSize', op:'>=', val:'1MB', color:'yellow', warn:false },
+];
+let rules = loadRules();
+
+function loadRules(){
+  try { const r = JSON.parse(localStorage.getItem('json-lens-rules')); if (Array.isArray(r)) return r; } catch(e){}
+  return DEFAULT_RULES.map(r => ({...r}));
+}
+function saveRules(){ try { localStorage.setItem('json-lens-rules', JSON.stringify(rules)); } catch(e){} }
+
+// ---------- helpers ----------
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function fmtBytes(n){
+  const u = ['B','KB','MB','GB','TB']; let i = 0;
+  while (Math.abs(n) >= 1024 && i < u.length-1){ n /= 1024; i++; }
+  return (i === 0 ? n : n.toFixed(1)) + ' ' + u[i];
+}
+function parseValue(v, col){
+  const s = String(v).trim();
+  const m = s.match(/^(-?[\d.]+)\s*(b|kb|mb|gb|tb)?$/i);
+  if (!m) return s;
+  const n = parseFloat(m[1]);
+  if (!m[2]) return n;
+  return n * Math.pow(1024, ['b','kb','mb','gb','tb'].indexOf(m[2].toLowerCase()));
+}
+function fmtCell(v, col){
+  if (v === undefined || v === null || v === '') return '';
+  if (typeof v === 'number') return isBytesCol(col) ? fmtBytes(v) : v.toLocaleString();
+  if (typeof v === 'boolean') return v ? '✓' : '✗';
+  return String(v);
+}
+const isContainer = v => v !== null && typeof v === 'object';
+
+// ---------- build tree ----------
+function labelFor(v, fallback){
+  if (isContainer(v) && !Array.isArray(v)) for (const k of LABEL_KEYS) if (typeof v[k] === 'string' || typeof v[k] === 'number') return { text: String(v[k]), key: k };
+  return { text: String(fallback), key: null };
+}
+function build(value, fallbackLabel, path){
+  const lab = labelFor(value, fallbackLabel);
+  const node = { label: lab.text, path, fields: {}, children: [], kind: Array.isArray(value) ? 'array' : (isContainer(value) ? 'object' : 'value') };
+  if (Array.isArray(value)){
+    value.forEach((v, i) => node.children.push(build(v, `[${i}]`, `${path}[${i}]`)));
+  } else if (isContainer(value)){
+    const containerKeys = Object.keys(value).filter(k => isContainer(value[k]));
+    // a single array of child objects (like "children") is shown as direct children
+    const flatten = containerKeys.length === 1 && Array.isArray(value[containerKeys[0]]);
+    for (const [k, v] of Object.entries(value)){
+      if (k === lab.key) continue;
+      if (isContainer(v)){
+        if (flatten) v.forEach((c, i) => node.children.push(build(c, `[${i}]`, `${path}.${k}[${i}]`)));
+        else node.children.push(build(v, k, `${path}.${k}`));
+      } else {
+        node.fields[k] = v;
+      }
+    }
+  } else {
+    node.fields.value = value;
+  }
+  node.children.forEach(c => c.parent = node);
+  return node;
+}
+function collectColumns(node, cols){
+  for (const k of Object.keys(node.fields)) if (!cols.includes(k)) cols.push(k);
+  node.children.forEach(c => collectColumns(c, cols));
+  return cols;
+}
+// display values: own value, or the sum of children for numeric columns
+function computeValues(node){
+  node.vals = {};
+  node.children.forEach(computeValues);
+  for (const c of columns){
+    const own = node.fields[c];
+    if (own !== undefined){ node.vals[c] = { v: own, rolled: false }; continue; }
+    let sum = 0, any = false;
+    for (const ch of node.children){ const x = ch.vals[c]; if (x && typeof x.v === 'number'){ sum += x.v; any = true; } }
+    if (any) node.vals[c] = { v: sum, rolled: true };
+  }
+}
+
+// ---------- rules ----------
+function ruleMatches(r, cell){
+  const v = cell ? cell.v : undefined;
+  if (r.op === 'is empty') return v === undefined || v === null || v === '';
+  if (v === undefined || v === null) return false;
+  const target = parseValue(r.val, r.col);
+  if (r.op === 'contains') return String(v).toLowerCase().includes(String(r.val).toLowerCase());
+  const a = typeof v === 'number' ? v : (typeof target === 'number' && !isNaN(parseFloat(v)) ? parseFloat(v) : String(v).toLowerCase());
+  const b = typeof a === 'number' ? (typeof target === 'number' ? target : parseFloat(target)) : String(r.val).toLowerCase();
+  switch (r.op){
+    case '>': return a > b; case '>=': return a >= b;
+    case '<': return a < b; case '<=': return a <= b;
+    case '=': return a === b; case '!=': return a !== b;
+  }
+  return false;
+}
+function applyRules(node){
+  node.colors = {}; node.ownWarn = 0;
+  for (const c of columns){
+    for (const r of rules){
+      if (r.col !== c) continue;
+      if (ruleMatches(r, node.vals[c])){
+        node.colors[c] = r.color;
+        // only count warnings on real values, not on folder totals
+        if (r.warn && node.vals[c] && !node.vals[c].rolled) node.ownWarn++;
+        break;
+      }
+    }
+  }
+  node.children.forEach(applyRules);
+  node.warn = node.ownWarn + node.children.reduce((s, c) => s + c.warn, 0);
+}
+
+// ---------- search ----------
+function matchesQuery(node){
+  if (!query) return true;
+  if (node.label.toLowerCase().includes(query)) return true;
+  return Object.values(node.fields).some(v => String(v).toLowerCase().includes(query));
+}
+function markVisible(node){
+  const kids = node.children.map(markVisible).some(Boolean);
+  node.visible = matchesQuery(node) || kids;
+  node.childVisible = kids;
+  return node.visible;
+}
+
+// ---------- render ----------
+function sortedChildren(node){
+  const kids = node.children.slice();
+  if (!sort.col) return kids;
+  const key = n => sort.col === '__label' ? n.label.toLowerCase() : (n.vals[sort.col] ? n.vals[sort.col].v : undefined);
+  return kids.sort((a, b) => {
+    const x = key(a), y = key(b);
+    if (x === undefined && y === undefined) return 0;
+    if (x === undefined) return 1;           // empty values always last
+    if (y === undefined) return -1;
+    if (typeof x === 'number' && typeof y === 'number') return (x - y) * sort.dir;
+    return String(x).localeCompare(String(y), undefined, { numeric: true }) * sort.dir;
+  });
+}
+const FOLDER = '<svg class="icon" viewBox="0 0 24 24" fill="#8a8f98"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const LEAF = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#8a8f98" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/></svg>';
+
+function render(){
+  const wrap = document.getElementById('tableWrap');
+  if (!root){ return; }
+  markVisible(root);
+  const arrow = c => sort.col === c ? `<span class="arrow">${sort.dir > 0 ? '▲' : '▼'}</span>` : '';
+  let html = '<table><thead><tr><th data-col="__label">Name' + arrow('__label') + '</th>';
+  for (const c of columns) html += `<th data-col="${esc(c)}"${isNumericCol(c) ? ' style="text-align:right"' : ''}>${esc(c)}${arrow(c)}</th>`;
+  html += '</tr></thead><tbody>';
+  const rows = [];
+  const walk = (node, depth) => {
+    if (!node.visible) return;
+    rows.push(rowHtml(node, depth));
+    const open = expanded.has(node.path) || (query && node.childVisible);
+    if (open) sortedChildren(node).forEach(c => walk(c, depth + 1));
+  };
+  walk(root, 0);
+  html += rows.join('') + '</tbody></table>';
+  wrap.innerHTML = html;
+}
+function isNumericCol(c){ return root && columnTypes[c] === 'number'; }
+let columnTypes = {};
+function rowHtml(node, depth){
+  const hasKids = node.children.length > 0;
+  const open = expanded.has(node.path) || (query && node.childVisible);
+  const tog = hasKids ? (open ? '▾' : '▸') : '';
+  const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s) inside">${node.warn}</span>` : '';
+  let html = `<tr data-path="${esc(node.path)}"${selected === node.path ? ' class="sel"' : ''}><td><div class="name" style="padding-left:${depth * 18}px">`
+    + `<span class="tog" data-tog="1">${tog}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}</div></td>`;
+  for (const c of columns){
+    const cell = node.vals[c];
+    const cls = [];
+    if (columnTypes[c] === 'number') cls.push('num');
+    if (cell && cell.rolled) cls.push('rolled');
+    if (node.colors[c]) cls.push('c-' + node.colors[c]);
+    html += `<td class="${cls.join(' ')}">${cell ? esc(fmtCell(cell.v, c)) : ''}</td>`;
+  }
+  return html + '</tr>';
+}
+
+// ---------- load ----------
+const byPath = new Map();
+function index(node){ byPath.set(node.path, node); node.children.forEach(index); }
+function load(data, name){
+  root = build(data, name.replace(/\.json$/i, ''), '$');
+  columns = collectColumns(root, []);
+  columnTypes = {};
+  const types = n => { for (const [k, v] of Object.entries(n.fields)) if (!columnTypes[k]) columnTypes[k] = typeof v; n.children.forEach(types); };
+  types(root);
+  byPath.clear(); index(root);
+  expanded = new Set([root.path]);
+  root.children.forEach(c => expanded.add(c.path));
+  sort = { col: null, dir: 1 }; selected = null;
+  document.getElementById('fileName').textContent = name;
+  refresh();
+  renderRules();
+}
+function refresh(){ if (!root) return; computeValues(root); applyRules(root); render(); }
+function readFile(file){
+  const fr = new FileReader();
+  fr.onload = () => {
+    try { load(JSON.parse(fr.result), file.name); }
+    catch (e){ alert('Could not read ' + file.name + ' as JSON:\n' + e.message); }
+  };
+  fr.readAsText(file);
+}
+
+// ---------- rules panel ----------
+function renderRules(){
+  const el = document.getElementById('rules');
+  const colOpts = sel => (columns.length ? columns : [...new Set(rules.map(r => r.col))])
+    .map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  el.innerHTML = rules.map((r, i) => `
+    <div class="rule" data-i="${i}">
+      <select data-k="col" aria-label="Column">${colOpts(r.col)}</select>
+      <select data-k="op" aria-label="Condition">${OPS.map(o => `<option${o === r.op ? ' selected' : ''}>${o}</option>`).join('')}</select>
+      <input type="text" data-k="val" value="${esc(r.val)}" aria-label="Value" placeholder="e.g. 10MB"${r.op === 'is empty' ? ' disabled' : ''}>
+      <select data-k="color" aria-label="Color" class="c-${r.color}">${COLORS.map(c => `<option class="c-${c}"${c === r.color ? ' selected' : ''}>${c}</option>`).join('')}</select>
+      <div class="full">
+        <label><input type="checkbox" data-k="warn"${r.warn ? ' checked' : ''}> Warn</label>
+        <button class="del" data-del="${i}" aria-label="Delete rule">Delete</button>
+      </div>
+    </div>`).join('');
+}
+document.getElementById('rules').addEventListener('input', e => {
+  const box = e.target.closest('.rule'); if (!box) return;
+  const r = rules[+box.dataset.i], k = e.target.dataset.k;
+  r[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (k === 'color') e.target.className = 'c-' + r.color;
+  if (k === 'op') box.querySelector('[data-k=val]').disabled = r.op === 'is empty';
+  saveRules(); refresh();
+});
+document.getElementById('rules').addEventListener('click', e => {
+  const d = e.target.dataset.del; if (d === undefined) return;
+  rules.splice(+d, 1); saveRules(); renderRules(); refresh();
+});
+document.getElementById('addRule').onclick = () => {
+  rules.push({ col: columns[0] || 'value', op: '>', val: '', color: 'red', warn: false });
+  saveRules(); renderRules();
+};
+document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); saveRules(); renderRules(); refresh(); };
+document.getElementById('exportRules').onclick = () => {
+  const blob = new Blob([JSON.stringify({ rules }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'rules.lens.json'; a.click();
+};
+
+// ---------- table events ----------
+document.getElementById('tableWrap').addEventListener('click', e => {
+  const th = e.target.closest('th');
+  if (th){
+    const c = th.dataset.col;
+    // click cycles: ascending, descending, back to file order (numbers start high to low)
+    const first = columnTypes[c] === 'number' ? -1 : 1;
+    if (sort.col !== c) sort = { col: c, dir: first };
+    else if (sort.dir === first) sort.dir = -first;
+    else sort = { col: null, dir: 1 };
+    render(); return;
+  }
+  const tr = e.target.closest('tr[data-path]'); if (!tr) return;
+  const p = tr.dataset.path;
+  if (e.target.closest('[data-tog]') || e.detail === 2){
+    expanded.has(p) ? expanded.delete(p) : expanded.add(p);
+  }
+  selected = p;
+  document.getElementById('pathBar').textContent = p;
+  render();
+});
+document.getElementById('expandAll').onclick = () => { byPath.forEach((n, p) => { if (n.children.length) expanded.add(p); }); render(); };
+document.getElementById('collapseAll').onclick = () => { expanded = new Set(root ? [root.path] : []); render(); };
+document.getElementById('search').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); render(); });
+
+// ---------- file open / drop ----------
+const fileInput = document.getElementById('fileInput');
+document.getElementById('openBtn').onclick = () => fileInput.click();
+fileInput.onchange = () => { if (fileInput.files[0]) readFile(fileInput.files[0]); fileInput.value = ''; };
+const drop = document.getElementById('drop');
+let dragDepth = 0;
+window.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; drop.classList.add('on'); });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0){ dragDepth = 0; drop.classList.remove('on'); } });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => {
+  e.preventDefault(); dragDepth = 0; drop.classList.remove('on');
+  const f = e.dataTransfer.files[0]; if (f) readFile(f);
+});
+
+// ---------- sample data ----------
+function makeSample(){
+  const KB = 1024, MB = KB * KB;
+  const tex = (name, res, fmt, size, afmt, asize) => ({ name, type: 'Texture', resolution: res, iosFormat: fmt, iosSize: size, androidFormat: afmt || fmt, androidSize: asize || size });
+  return {
+    name: 'Assets', children: [
+      { name: 'Environment', children: [
+        { name: 'WorldMap', children: [
+          { name: 'Textures', children: [
+            tex('map_ground_01', '2048x2048', 'ASTC_6x6', 1.8 * MB, 'ETC2', 2.0 * MB),
+            tex('map_ground_02', '2048x2048', 'ASTC_6x6', 1.8 * MB, 'ETC2', 2.0 * MB),
+            tex('map_sky', '2048x512', 'RGBA32', 4 * MB),
+          ]},
+          { name: 'Sprites', children: [
+            tex('icons_atlas', '1024x1024', 'ASTC_4x4', 1 * MB, 'ETC2', 0.7 * MB),
+            tex('markers_atlas', '512x512', 'ASTC_4x4', 256 * KB, 'ETC2', 180 * KB),
+          ]},
+        ]},
+        { name: 'Dungeon', children: [
+          tex('dungeon_floor', '4096x4096', 'ASTC_6x6', 7.1 * MB, 'ETC2', 8 * MB),
+          tex('dungeon_wall', '4096x4096', 'ASTC_6x6', 7.1 * MB, 'ETC2', 8 * MB),
+          tex('torch_glow', '256x256', 'RGBA32', 256 * KB),
+        ]},
+      ]},
+      { name: 'Characters', children: [
+        { name: 'Hero', children: [
+          tex('hero_diffuse', '2048x2048', 'ASTC_4x4', 4 * MB, 'ETC2', 2.7 * MB),
+          tex('hero_normal', '2048x2048', 'ASTC_4x4', 4 * MB, 'ETC2', 2.7 * MB),
+        ]},
+        { name: 'Enemies', children: [
+          tex('goblin', '1024x1024', 'ASTC_6x6', 450 * KB, 'ETC2', 512 * KB),
+          tex('troll', '1024x1024', 'ASTC_6x6', 450 * KB, 'ETC2', 512 * KB),
+          tex('dragon', '4096x4096', 'RGBA32', 64 * MB),
+        ]},
+      ]},
+      { name: 'UI', children: [
+        tex('main_menu_bg', '2732x2048', 'ASTC_6x6', 2.5 * MB, 'ETC2', 2.8 * MB),
+        tex('buttons_atlas', '1024x1024', 'ASTC_4x4', 1 * MB, 'ETC2', 0.7 * MB),
+        tex('font_atlas', '512x512', 'Alpha8', 256 * KB),
+      ]},
+    ]
+  };
+}
+document.getElementById('sampleBtn').onclick = () => load(makeSample(), 'asset_sizes_sample.json');
+renderRules();
+</script>
+</body>
+</html>
