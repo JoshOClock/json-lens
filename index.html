@@ -618,11 +618,25 @@ document.getElementById('copyBtn').onclick = async e => {
   catch (err){ btn.textContent = 'Copy failed'; }
   setTimeout(() => { btn.textContent = 'Copy JSON'; }, 1500);
 };
-document.getElementById('saveBtn').onclick = () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([jsonText()], { type: 'application/json' }));
-  a.download = currentName || 'data.json'; a.click();
-  savedAt = undoStack.length; updateStatus();
+// On claude.ai the page runs in a frame that blocks plain downloads, so it asks the host to save.
+// Opened from disk, there's no host and a normal download link works.
+const hostDownloads = window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
+document.getElementById('saveBtn').onclick = async e => {
+  const btn = e.currentTarget, filename = currentName || 'data.json', text = jsonText();
+  const at = undoStack.length;
+  const dl = await hostDownloads;
+  try {
+    if (dl) await dl.save({ filename, data: text });
+    else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.download = filename; a.click();
+    }
+    savedAt = at; updateStatus();
+  } catch (err){
+    btn.textContent = 'Not saved';
+    setTimeout(() => { btn.textContent = 'Download JSON'; }, 1500);
+  }
 };
 window.addEventListener('beforeunload', e => { if (undoStack.length !== savedAt){ e.preventDefault(); e.returnValue = ''; } });
 
