@@ -51,3 +51,7 @@ Columns whose name contains `size` or `bytes` are treated as bytes and shown as 
 ## Privacy
 
 Tunebook makes no network requests. Files you open or paste are read in your browser and never uploaded. The browser keeps only your settings (rules, totals, references, charts, pins and theme), never the JSON itself. **Forget saved settings**, at the bottom of the Rules panel, removes all of it.
+
+## Site
+
+Besides the app at `/`, the repo serves three short guide pages (`/json-to-table/`, `/game-data-json-editor/`, `/json-conditional-formatting/`), plus `sitemap.xml`, `robots.txt` and `og.png` for link previews. Links ending in `/?sample` open the app with the sample data loaded.

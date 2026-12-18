@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Highlight values in JSON with rules | Tunebook</title>
+<meta name="description" content="Add Excel-style conditional formatting to JSON. Color values above or below a number, mark empty fields, shade gradients and flag the highest and lowest values, without changing the file.">
+<link rel="canonical" href="https://tunebook.pages.dev/json-conditional-formatting/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Tunebook">
+<meta property="og:title" content="Highlight values in JSON with rules | Tunebook">
+<meta property="og:description" content="Add Excel-style conditional formatting to JSON. Color values above or below a number, mark empty fields, shade gradients and flag the highest and lowest values, without changing the file.">
+<meta property="og:url" content="https://tunebook.pages.dev/json-conditional-formatting/">
+<meta property="og:image" content="https://tunebook.pages.dev/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f6fe8'/%3E%3Cpath d='M8 10h16M8 16h16M8 22h10' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/guide.css">
+</head>
+<body>
+<header><a class="brand" href="/">Tunebook</a><nav><a href="/json-to-table/">JSON to table</a><a href="/game-data-json-editor/">Game data</a><a href="/json-conditional-formatting/">Highlighting</a></nav></header>
+<main>
+<h1>Highlight values in JSON with rules</h1>
+<p class="lead">Spreadsheets have conditional formatting. Tunebook brings the same idea to JSON: set rules on a column and matching values change color, so problems and outliers show up without reading every line.</p>
+<a class="cta" href="/?sample">See rules on sample data</a>
+<h2>Kinds of rules</h2>
+<ul>
+<li><b>Comparisons:</b> greater than, less than, equal, not equal, and contains text.</li>
+<li><b>Is empty:</b> flag rows that are missing a field the others have.</li>
+<li><b>Is highest / is lowest:</b> mark the top and bottom value in each list.</li>
+<li><b>Gradient:</b> shade cells from a color at a min value to a color at a max value. Leave either end blank to use the list's own lowest or highest.</li>
+</ul>
+<p>Any rule can also be a warning. Warnings are counted on the row, its folder and its section, so you can find them in a large file.</p>
+<h2>Where rules apply</h2>
+<p>Set rules on one column in one section, on every column in a section, or on the whole file. A column's own rules are checked first, then the section's, then the file's. Templates set up common cases in one step, such as rarity colors, outliers two standard deviations out, or a red to green gradient.</p>
+<h2>Your JSON is not changed</h2>
+<p>Rules are kept apart from the data in a <code>.tunebook.json</code> file:</p>
+<pre>{
+  "rules": [
+    { "section": "$.characters", "col": "attack", "op": ">", "val": "180", "color": "red", "warn": true },
+    { "section": "$.characters", "col": "speed", "op": "gradient", "val": "", "max": "", "low": "none", "color": "green" }
+  ]
+}</pre>
+<p>Load it next to any file with the same shape and the same highlights appear. The data file itself stays exactly as it was.</p>
+</main>
+<footer>Tunebook is a free JSON viewer and editor that runs in your browser. Files you open are never uploaded. <a href="/">Open Tunebook</a> · <a href="https://github.com/JoshOClock/json-lens">Source on GitHub</a></footer>
+</body>
+</html>

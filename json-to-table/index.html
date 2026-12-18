@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>View JSON as a table online | Tunebook</title>
+<meta name="description" content="Turn a JSON file into sortable tables in your browser. Each list becomes a table with column headers, nested lists fold open, and you can edit cells like a spreadsheet.">
+<link rel="canonical" href="https://tunebook.pages.dev/json-to-table/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Tunebook">
+<meta property="og:title" content="View JSON as a table online | Tunebook">
+<meta property="og:description" content="Turn a JSON file into sortable tables in your browser. Each list becomes a table with column headers, nested lists fold open, and you can edit cells like a spreadsheet.">
+<meta property="og:url" content="https://tunebook.pages.dev/json-to-table/">
+<meta property="og:image" content="https://tunebook.pages.dev/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f6fe8'/%3E%3Cpath d='M8 10h16M8 16h16M8 22h10' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/guide.css">
+</head>
+<body>
+<header><a class="brand" href="/">Tunebook</a><nav><a href="/json-to-table/">JSON to table</a><a href="/game-data-json-editor/">Game data</a><a href="/json-conditional-formatting/">Highlighting</a></nav></header>
+<main>
+<h1>View JSON as a table</h1>
+<p class="lead">A long JSON file is hard to scan as text. Tunebook shows every list in it as a table, so you can read, sort and compare values the way you would in a spreadsheet.</p>
+<a class="cta" href="/?sample">Try it with sample data</a>
+<h2>How it works</h2>
+<ol>
+<li>Open <a href="/">Tunebook</a> and paste your JSON, or drop a <code>.json</code> file on the page.</li>
+<li>Press <b>Lens</b>. Each top-level list becomes its own section with column headers.</li>
+<li>Click a column header to sort. Sorting only changes the view; the file keeps its order.</li>
+<li>Press <b>Lens</b> again any time to see the raw JSON.</li>
+</ol>
+<h2>What becomes a table</h2>
+<p>Take this file:</p>
+<pre>{
+  "characters": [
+    { "name": "Aria", "class": "Warrior", "hp": 1200, "attack": 85 },
+    { "name": "Bram", "class": "Tank", "hp": 2100, "attack": 55 }
+  ],
+  "items": [
+    { "name": "Iron Sword", "type": "Weapon", "price": 120 }
+  ]
+}</pre>
+<p>Tunebook shows two sections, Characters and Items. The keys of each object become columns: Name, Class, HP and Attack for characters. The <code>name</code> field labels each row. Numbers line up on the right so they are easy to compare.</p>
+<h2>Nested JSON</h2>
+<p>Lists inside rows open as folders. A world with a list of levels shows as a World row you can expand, with its levels underneath in the same columns. Folder rows can show a total for the rows inside them, such as the sum of gold across a world's levels. To work with one nested list on its own, pin it and it gets its own section at the top.</p>
+<h2>Editing</h2>
+<p>Double-click a cell, or select it and start typing, to change a value. Changes are marked, can be undone, and are saved when you download or copy the JSON. Numbers stay numbers and text stays text.</p>
+<h2>Privacy</h2>
+<p>Tunebook is a single web page. Your JSON is read by your browser and never sent anywhere.</p>
+</main>
+<footer>Tunebook is a free JSON viewer and editor that runs in your browser. Files you open are never uploaded. <a href="/">Open Tunebook</a> · <a href="https://github.com/JoshOClock/json-lens">Source on GitHub</a></footer>
+</body>
+</html>

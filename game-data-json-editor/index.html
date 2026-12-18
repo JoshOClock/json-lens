@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game data JSON editor for balancing and tuning | Tunebook</title>
+<meta name="description" content="Edit game data stored in JSON like a spreadsheet. Compare character stats, item prices and level rewards, highlight outliers, total columns and chart them. Free and runs in your browser.">
+<link rel="canonical" href="https://tunebook.pages.dev/game-data-json-editor/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Tunebook">
+<meta property="og:title" content="Game data JSON editor for balancing and tuning | Tunebook">
+<meta property="og:description" content="Edit game data stored in JSON like a spreadsheet. Compare character stats, item prices and level rewards, highlight outliers, total columns and chart them. Free and runs in your browser.">
+<meta property="og:url" content="https://tunebook.pages.dev/game-data-json-editor/">
+<meta property="og:image" content="https://tunebook.pages.dev/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f6fe8'/%3E%3Cpath d='M8 10h16M8 16h16M8 22h10' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/guide.css">
+</head>
+<body>
+<header><a class="brand" href="/">Tunebook</a><nav><a href="/json-to-table/">JSON to table</a><a href="/game-data-json-editor/">Game data</a><a href="/json-conditional-formatting/">Highlighting</a></nav></header>
+<main>
+<h1>Edit game data JSON like a spreadsheet</h1>
+<p class="lead">Many games keep their balance numbers in JSON: character stats, item prices, level rewards, drop rates. Tunebook lets designers read and tune that data in tables, without a custom editor and without converting to a spreadsheet and back.</p>
+<a class="cta" href="/?sample">Open the sample game data</a>
+<h2>Why not just use a spreadsheet?</h2>
+<p>Exporting JSON to a spreadsheet loses its nesting, and bringing changes back means a conversion step that can break types or reorder things. Tunebook edits the JSON directly. What you download is the same data with only your edits, keeping its order and types.</p>
+<h2>Tuning tools</h2>
+<ul>
+<li><b>Sort by any stat</b> to see who has the most HP or which item costs the least, without changing the file order.</li>
+<li><b>Highlight rules</b> color values by condition, such as attack over 180 in red or legendary items in purple. Rules can also raise warnings.</li>
+<li><b>Gradients</b> shade a column from low to high so the spread is visible at a glance.</li>
+<li><b>Totals</b> show the sum, average, max or min of a column at the bottom of each section, and on folder rows for the rows inside them.</li>
+<li><b>Charts</b> plot a column as bars, columns, a line, a scatter or shares, and can compare two stats, like attack against defense.</li>
+<li><b>Reference columns</b> check that a value names a row in another section, so a level's boss must be a real character.</li>
+</ul>
+<h2>Rules live outside the data</h2>
+<p>Highlights, totals, charts and pins are saved in a separate <code>.tunebook.json</code> file. Your game data stays clean, and the team can share one rules file so everyone sees the same warnings.</p>
+<h2>Example</h2>
+<pre>{
+  "characters": [
+    { "name": "Grimm", "class": "Warlock", "rarity": "Legendary", "attack": 210 },
+    { "name": "Elowen", "class": "Healer", "rarity": "Common", "attack": 35 }
+  ],
+  "worlds": [
+    { "name": "Ashfall", "levels": [
+      { "name": "2-1 Cinder Road", "difficulty": 4, "goldReward": 120 },
+      { "name": "2-4 Magma Throne", "difficulty": 7, "goldReward": 400, "boss": "Ember King" }
+    ] }
+  ]
+}</pre>
+<p>Open this in Tunebook and Grimm's attack stands out against a rule, Ashfall folds open to its levels, and its gold reward can total at the folder row.</p>
+</main>
+<footer>Tunebook is a free JSON viewer and editor that runs in your browser. Files you open are never uploaded. <a href="/">Open Tunebook</a> · <a href="https://github.com/JoshOClock/json-lens">Source on GitHub</a></footer>
+</body>
+</html>

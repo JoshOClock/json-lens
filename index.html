@@ -3,7 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tunebook</title>
+<title>Tunebook: JSON viewer that shows JSON as editable tables</title>
+<meta name="description" content="Free online JSON viewer and editor. Paste JSON and see it as sortable tables with Excel-style editing, highlight rules, totals and charts. Built for game data and tuning. Runs in your browser; nothing is uploaded.">
+<link rel="canonical" href="https://tunebook.pages.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tunebook">
+<meta property="og:title" content="Tunebook: JSON viewer that shows JSON as editable tables">
+<meta property="og:description" content="Paste JSON and see it as sortable tables with spreadsheet editing, highlight rules, totals and charts. Nothing is uploaded.">
+<meta property="og:url" content="https://tunebook.pages.dev/">
+<meta property="og:image" content="https://tunebook.pages.dev/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f6fe8'/%3E%3Cpath d='M8 10h16M8 16h16M8 22h10' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Tunebook","url":"https://tunebook.pages.dev/","applicationCategory":"DeveloperApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"JSON viewer and editor that shows JSON as sortable, editable tables with highlight rules, totals and charts. Runs in the browser."}</script>
 <meta name="claude:search" content="Tunebook is a JSON viewer and editor for game data that shows any JSON file as expandable tables, with a Lens button that switches between the table and the raw JSON, one per section, each with its own pinned column headers you can click to sort, spreadsheet-style cell editing with undo, and highlight rules. Drop a JSON file or load a sample of game data with heroes, worlds and items. Similar to a file explorer crossed with Excel conditional formatting.">
 <style>
 :root{color-scheme:dark;--gap-bg:#22314f55;--info-ink:#9ec1ff;--info-line:#34508a;--info-bg:#22314f;--faint:#6f7177;--card:#222326;--btn-hover:#3d4046;--info-bg2:#2c3e63;--shadow:rgba(0,0,0,.55);--btn:#34363b;--input:#1b1c1f;--chip:#2c2d31;--warn-ink:#ffc078;--warn-bg:#4a3213;--warn-line:#7a5520;--code-ink:#c9cbd1;--code-bg:#1a1b1e;--j-s:#b5e39a;--j-n:#f8c27a;--j-b:#d8a6f5;--j-null:#8a8f98;--info-ink2:#cfe0ff;--row-line:#303136;--row-hover:#34363c;--head-hover:#2e3035;--stick:#303238;--input-strong:#14151a;--flash:#4a5f8f;--ghost:#3a4560;--warn-badge:#5a3a12;--card-hover:#2a2c31;--pop-line:#4a4c53;--paste-bg:#15161a;--paste-ink:#d7d9de;
@@ -234,6 +245,12 @@ button:disabled{opacity:.45;cursor:default}
 .splash textarea::placeholder{color:var(--dim);font-family:Inter,system-ui,sans-serif;font-size:15px;line-height:1.6}
 .splash textarea.bad{box-shadow:inset 3px 0 0 var(--red)}
 .splash-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-top:1px solid var(--line);background:var(--panel)}
+.splash .about{flex:none;border-top:1px solid var(--line);padding:14px 20px 16px;color:var(--dim);font-size:13px;line-height:1.55;max-height:40%;overflow:auto}
+.splash .about h1{font-size:15px;margin:0 0 6px;color:var(--text);font-weight:600}
+.splash .about p{margin:0 0 8px;max-width:75ch}
+.splash .about ul{margin:0 0 10px;padding-left:18px;max-width:75ch}.splash .about li{margin:2px 0}.splash .about b{color:var(--text);font-weight:600}
+.splash .guides{display:flex;flex-wrap:wrap;gap:6px 16px}.splash .guides a{color:var(--info-ink)}
+@media (max-height:640px), (max-width:600px){ .splash .about ul{display:none} }
 .splash .check{margin-right:auto;color:var(--dim);font-size:13px}
 .splash .check.ok{color:var(--green)}.splash .check.err{color:var(--red)}
 .lens.ready{animation:pulse 1.6s ease-in-out infinite;background:var(--accent);border-color:var(--accent);color:#fff}
@@ -273,6 +290,16 @@ Or drop a .json file anywhere on the page. Nothing leaves your browser."></texta
           <span class="check" id="pasteCheck" aria-live="polite"></span>
           <button id="splashSample">Use sample data</button>
           <button id="splashOpen">Open a file</button>
+        </div>
+        <div class="about">
+          <h1>Tunebook, a JSON viewer that reads like a spreadsheet</h1>
+          <p>Paste or drop a JSON file to see each list as a table. Sort by any column, edit cells like Excel, color values with rules, total columns and chart them. Download the JSON when you're done. Everything runs in your browser, so your file is never uploaded.</p>
+          <ul>
+            <li><b>Sections and folders.</b> Each top-level list is its own table, and nested lists fold open inside it.</li>
+            <li><b>Rules without touching the data.</b> Highlights, warnings, gradients and totals live in a separate rules file you can share.</li>
+            <li><b>Made for game tuning.</b> Compare stats across characters, items and levels, and spot outliers fast.</li>
+          </ul>
+          <nav class="guides" aria-label="Guides"><a href="/json-to-table/">View JSON as a table</a><a href="/game-data-json-editor/">Edit game data JSON</a><a href="/json-conditional-formatting/">Highlight values in JSON</a><a href="https://github.com/JoshOClock/json-lens">Source on GitHub</a></nav>
         </div>
       </section>
       <pre class="jsonview" id="jsonView" aria-label="Raw JSON"></pre>
@@ -1831,6 +1858,8 @@ document.getElementById('splashSample').onclick = () => {
   checkPaste(); pasteBox.scrollTop = 0; lensBtn.focus();
 };
 document.getElementById('splashOpen').onclick = () => fileInput.click();
+// links from the guide pages open straight into the sample: /?sample
+if (new URLSearchParams(location.search).has('sample')) addEventListener('DOMContentLoaded', () => { document.getElementById('splashSample').click(); lensBtn.click(); });
 // while the paste box shows, Lens opens what's in it
 function lensReady(ok){
   // with a file already open and nothing pasted, Lens goes back to it
