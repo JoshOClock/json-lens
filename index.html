@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>json-lens</title>
-<meta name="claude:search" content="A JSON viewer that shows any JSON file as an expandable tree-table with columns, folder totals and spreadsheet-style highlight rules. Drop a JSON file or load a sample asset size report, then sort, search and color cells by rules. Similar to a file explorer crossed with Excel conditional formatting.">
+<meta name="claude:search" content="A JSON viewer that shows any JSON file as expandable tables, one per section, each with its own pinned column headers you can click to sort, plus spreadsheet-style highlight rules. Drop a JSON file or load a sample of game data with heroes, worlds and items. Similar to a file explorer crossed with Excel conditional formatting.">
 <style>
 :root{
-  --bg:#1e1f22;--panel:#26272b;--row:#2b2c30;--row2:#28292d;--line:#3a3b40;
+  --bg:#1e1f22;--panel:#26272b;--title:#2f3136;--row:#2b2c30;--row2:#28292d;--line:#3a3b40;
   --text:#e6e6e6;--dim:#9a9ba1;--accent:#4c8dff;--sel:#33415c;
   --red:#ff6b6b;--orange:#ffa94d;--yellow:#ffd43b;--green:#69db7c;--blue:#74c0fc;--purple:#e599f7;--gray:#adb5bd;
 }
@@ -18,30 +18,47 @@ button{background:#34363b;border:1px solid var(--line);border-radius:6px;padding
 button:hover{background:#3d4046}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 select,input[type=text]{background:#1b1c1f;border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .app{display:flex;flex-direction:column;height:100%}
 .bar{display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .bar h1{font-size:15px;margin:0 8px 0 0;font-weight:600}
-.bar .file{color:var(--dim);margin-right:auto}
-.bar input[type=text]{width:220px}
+.bar .file{color:var(--dim)}
+.viewonly{font-size:11px;font-weight:600;color:#9ec1ff;background:#22314f;border:1px solid #34508a;padding:2px 8px;border-radius:999px;margin-right:auto}
+.bar input[type=text]{width:200px}
+.bar label{color:var(--dim);display:flex;gap:6px;align-items:center}
 .main{flex:1;display:flex;min-height:0;flex-wrap:wrap}
-.tablewrap{flex:999 1 560px;min-width:0;overflow:auto;height:100%}
-table{border-collapse:collapse;width:max-content;min-width:100%}
+.tablewrap{flex:999 1 560px;min-width:0;overflow:auto;height:100%;padding-bottom:40px}
+
+/* one block per section: its title and its column headers stay pinned while you scroll through it */
+.section{margin-bottom:18px}
+.sectitle{position:sticky;top:0;z-index:3;min-height:40px;display:flex;align-items:center;gap:10px;padding:4px 14px;background:var(--title);border-top:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;user-select:none;flex-wrap:wrap}
+.sectitle h2{margin:0;font-size:14px;font-weight:600}
+.sectitle .count{color:var(--dim)}
+.sectitle .tog{width:14px;color:var(--dim)}
+.sortnote{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:#9ec1ff;background:#22314f;border:1px solid #34508a;border-radius:6px;padding:2px 4px 2px 10px}
+.sortnote button{padding:2px 8px;font-size:12px;background:#2c3e63;border-color:#34508a}
+table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%}
 th,td{padding:4px 12px;white-space:nowrap;text-align:left;border-bottom:1px solid #303136}
-th{position:sticky;top:0;background:var(--panel);color:var(--dim);font-weight:500;cursor:pointer;user-select:none;z-index:1}
-th:hover{color:var(--text)}
-th .arrow{color:var(--accent);margin-left:4px}
+thead th{position:sticky;top:40px;z-index:2;background:var(--panel);color:var(--dim);font-weight:500;cursor:pointer;user-select:none;border-bottom:1px solid var(--line)}
+thead th:hover{color:var(--text);background:#2e3035}
+thead th.sorted{color:#9ec1ff;background:#22314f}
+th .arrow{margin-left:4px}
 tbody tr:nth-child(odd){background:var(--row)}
 tbody tr:nth-child(even){background:var(--row2)}
 tbody tr:hover{background:#34363c}
 tbody tr.sel{background:var(--sel)}
-td.num{text-align:right;font-variant-numeric:tabular-nums}
-td.rolled{font-style:italic}
-td.empty{color:#5c5d63}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td.rolled{font-style:italic;color:var(--dim)}
 .name{display:flex;align-items:center;gap:6px}
+.pos{min-width:22px;font-size:11px;color:#6f7177;text-align:right;flex:none}
 .tog{width:16px;color:var(--dim);cursor:pointer;text-align:center;flex:none}
 .icon{flex:none;width:14px;height:14px}
 .warn{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#5a3a12;color:var(--orange);font-size:11px;font-weight:600;text-align:center;flex:none}
 .c-red{color:var(--red)}.c-orange{color:var(--orange)}.c-yellow{color:var(--yellow)}.c-green{color:var(--green)}.c-blue{color:var(--blue)}.c-purple{color:var(--purple)}.c-gray{color:var(--gray)}
+td.c-red,td.c-orange,td.c-yellow,td.c-purple{font-weight:600}
+.kv{padding:10px 14px;display:flex;gap:24px;flex-wrap:wrap;color:var(--dim)}
+.kv b{color:var(--text);font-weight:500;margin-left:6px}
+
 .side{flex:1 1 300px;max-width:380px;border-left:1px solid var(--line);background:var(--panel);padding:14px;overflow:auto;height:100%}
 .side h2{font-size:13px;margin:0 0 10px;font-weight:600}
 .rule{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:#222326}
@@ -60,7 +77,15 @@ td.empty{color:#5c5d63}
   <div class="bar">
     <h1>json-lens</h1>
     <span class="file" id="fileName">No file loaded</span>
+    <span class="viewonly" title="Sorting, searching and rules only change what you see. The JSON file is never edited.">View only</span>
     <input type="text" id="search" placeholder="Search" aria-label="Search">
+    <label for="totals">Folder values</label>
+    <select id="totals">
+      <option value="off">Off</option>
+      <option value="sum">Sum</option>
+      <option value="avg">Average</option>
+      <option value="max">Max</option>
+    </select>
     <button id="expandAll">Expand all</button>
     <button id="collapseAll">Collapse all</button>
     <button id="openBtn" class="primary">Open JSON</button>
@@ -69,14 +94,14 @@ td.empty{color:#5c5d63}
   </div>
   <div class="main">
     <div class="tablewrap" id="tableWrap">
-      <div class="empty-state">Drop a .json file anywhere, or use Open JSON.<br>Try <b>Load sample</b> for an asset size report.</div>
+      <div class="empty-state">Drop a .json file anywhere, or use Open JSON.<br>Try <b>Load sample</b> for some game data.</div>
     </div>
     <aside class="side">
       <h2>Highlight rules</h2>
       <div id="rules"></div>
       <button id="addRule">+ Add rule</button>
-      <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. Rules with Warn checked add a count badge to every parent folder.</p>
-      <p class="hint">Folders with no value of their own show the total of their children, in italics.</p>
+      <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. A rule applies in every section that has that column. Rules with Warn checked add a count badge to the row and every folder above it.</p>
+      <p class="hint">Click a column header to sort that section. Sorting is view only: the file keeps its order, and each row shows its file position while sorted.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="exportRules">Copy rules</button>
         <button id="resetRules">Reset rules</button>
@@ -89,57 +114,60 @@ td.empty{color:#5c5d63}
 
 <script>
 'use strict';
+{
 // ---------- state ----------
-let root = null, columns = [], expanded = new Set(), selected = null;
-let sort = { col: null, dir: 1 };
-let query = '';
+let root = null, sections = [], allColumns = [], expanded = new Set(), collapsedSections = new Set(), selected = null;
+let sorts = {};               // section path -> { col, dir }
+let query = '', totalsMode = 'off';
+let columnTypes = {};
+const byPath = new Map();
 const COLORS = ['red','orange','yellow','green','blue','purple','gray'];
 const OPS = ['>','>=','<','<=','=','!=','contains','is empty'];
 const LABEL_KEYS = ['name','label','title','id'];
 const isBytesCol = c => /size|bytes/i.test(c);
 
 const DEFAULT_RULES = [
-  { col:'iosFormat', op:'=', val:'RGBA32', color:'red', warn:true },
-  { col:'androidFormat', op:'=', val:'RGBA32', color:'red', warn:false },
-  { col:'iosSize', op:'>=', val:'1GB', color:'purple', warn:false },
-  { col:'iosSize', op:'>=', val:'100MB', color:'red', warn:false },
-  { col:'iosSize', op:'>=', val:'10MB', color:'orange', warn:false },
-  { col:'iosSize', op:'>=', val:'1MB', color:'yellow', warn:false },
-  { col:'iosSize', op:'>=', val:'100KB', color:'green', warn:false },
-  { col:'androidSize', op:'>=', val:'100MB', color:'red', warn:false },
-  { col:'androidSize', op:'>=', val:'10MB', color:'orange', warn:false },
-  { col:'androidSize', op:'>=', val:'1MB', color:'yellow', warn:false },
+  { col:'rarity', op:'=', val:'Legendary', color:'purple', warn:false },
+  { col:'rarity', op:'=', val:'Epic', color:'orange', warn:false },
+  { col:'rarity', op:'=', val:'Rare', color:'blue', warn:false },
+  { col:'attack', op:'>', val:'180', color:'red', warn:true },
+  { col:'difficulty', op:'>=', val:'9', color:'red', warn:false },
+  { col:'price', op:'is empty', val:'', color:'yellow', warn:true },
+  { col:'unlocked', op:'=', val:'false', color:'gray', warn:false },
 ];
 let rules = loadRules();
-
 function loadRules(){
-  try { const r = JSON.parse(localStorage.getItem('json-lens-rules')); if (Array.isArray(r)) return r; } catch(e){}
+  try { const r = JSON.parse(localStorage.getItem('json-lens-rules-v2')); if (Array.isArray(r)) return r; } catch(e){}
   return DEFAULT_RULES.map(r => ({...r}));
 }
-function saveRules(){ try { localStorage.setItem('json-lens-rules', JSON.stringify(rules)); } catch(e){} }
+function saveRules(){ try { localStorage.setItem('json-lens-rules-v2', JSON.stringify(rules)); } catch(e){} }
 
 // ---------- helpers ----------
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isContainer = v => v !== null && typeof v === 'object';
 function fmtBytes(n){
   const u = ['B','KB','MB','GB','TB']; let i = 0;
   while (Math.abs(n) >= 1024 && i < u.length-1){ n /= 1024; i++; }
   return (i === 0 ? n : n.toFixed(1)) + ' ' + u[i];
 }
-function parseValue(v, col){
+function parseValue(v){
   const s = String(v).trim();
   const m = s.match(/^(-?[\d.]+)\s*(b|kb|mb|gb|tb)?$/i);
   if (!m) return s;
   const n = parseFloat(m[1]);
-  if (!m[2]) return n;
-  return n * Math.pow(1024, ['b','kb','mb','gb','tb'].indexOf(m[2].toLowerCase()));
+  return m[2] ? n * Math.pow(1024, ['b','kb','mb','gb','tb'].indexOf(m[2].toLowerCase())) : n;
 }
 function fmtCell(v, col){
   if (v === undefined || v === null || v === '') return '';
-  if (typeof v === 'number') return isBytesCol(col) ? fmtBytes(v) : v.toLocaleString();
+  if (typeof v === 'number') return isBytesCol(col) ? fmtBytes(v) : (Number.isInteger(v) ? v.toLocaleString() : (+v.toFixed(2)).toLocaleString());
   if (typeof v === 'boolean') return v ? '✓' : '✗';
   return String(v);
 }
-const isContainer = v => v !== null && typeof v === 'object';
+// "goldReward" -> "Gold reward", "unlock_at_level" -> "Unlock at level"
+function prettyName(k){
+  const s = String(k).replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase();
+  return s.length <= 2 ? s.toUpperCase() : s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 // ---------- build tree ----------
 function labelFor(v, fallback){
@@ -148,26 +176,23 @@ function labelFor(v, fallback){
 }
 function build(value, fallbackLabel, path){
   const lab = labelFor(value, fallbackLabel);
-  const node = { label: lab.text, path, fields: {}, children: [], kind: Array.isArray(value) ? 'array' : (isContainer(value) ? 'object' : 'value') };
+  const node = { label: lab.text, path, fields: {}, children: [] };
   if (Array.isArray(value)){
     value.forEach((v, i) => node.children.push(build(v, `[${i}]`, `${path}[${i}]`)));
   } else if (isContainer(value)){
     const containerKeys = Object.keys(value).filter(k => isContainer(value[k]));
-    // a single array of child objects (like "children") is shown as direct children
+    // a single array of child objects (like "levels" or "children") shows as the row's direct children
     const flatten = containerKeys.length === 1 && Array.isArray(value[containerKeys[0]]);
     for (const [k, v] of Object.entries(value)){
       if (k === lab.key) continue;
       if (isContainer(v)){
         if (flatten) v.forEach((c, i) => node.children.push(build(c, `[${i}]`, `${path}.${k}[${i}]`)));
-        else node.children.push(build(v, k, `${path}.${k}`));
-      } else {
-        node.fields[k] = v;
-      }
+        else node.children.push(build(v, prettyName(k), `${path}.${k}`));
+      } else node.fields[k] = v;
     }
-  } else {
-    node.fields.value = value;
-  }
-  node.children.forEach(c => c.parent = node);
+  } else node.fields.value = value;
+  // position in the file, shown while a section is sorted
+  node.children.forEach((c, i) => { c.parent = node; c.pos = i + 1; });
   return node;
 }
 function collectColumns(node, cols){
@@ -175,16 +200,18 @@ function collectColumns(node, cols){
   node.children.forEach(c => collectColumns(c, cols));
   return cols;
 }
-// display values: own value, or the sum of children for numeric columns
-function computeValues(node){
+function computeValues(node, cols){
   node.vals = {};
-  node.children.forEach(computeValues);
-  for (const c of columns){
+  node.children.forEach(c => computeValues(c, cols));
+  for (const c of cols){
     const own = node.fields[c];
     if (own !== undefined){ node.vals[c] = { v: own, rolled: false }; continue; }
-    let sum = 0, any = false;
-    for (const ch of node.children){ const x = ch.vals[c]; if (x && typeof x.v === 'number'){ sum += x.v; any = true; } }
-    if (any) node.vals[c] = { v: sum, rolled: true };
+    if (totalsMode === 'off' || !node.children.length) continue;
+    const nums = node.children.map(ch => ch.vals[c]).filter(x => x && typeof x.v === 'number').map(x => x.v);
+    if (!nums.length) continue;
+    const sum = nums.reduce((a, b) => a + b, 0);
+    const v = totalsMode === 'sum' ? sum : totalsMode === 'avg' ? sum / nums.length : Math.max(...nums);
+    node.vals[c] = { v, rolled: true };
   }
 }
 
@@ -193,10 +220,11 @@ function ruleMatches(r, cell){
   const v = cell ? cell.v : undefined;
   if (r.op === 'is empty') return v === undefined || v === null || v === '';
   if (v === undefined || v === null) return false;
-  const target = parseValue(r.val, r.col);
   if (r.op === 'contains') return String(v).toLowerCase().includes(String(r.val).toLowerCase());
-  const a = typeof v === 'number' ? v : (typeof target === 'number' && !isNaN(parseFloat(v)) ? parseFloat(v) : String(v).toLowerCase());
-  const b = typeof a === 'number' ? (typeof target === 'number' ? target : parseFloat(target)) : String(r.val).toLowerCase();
+  const target = parseValue(r.val);
+  let a, b;
+  if (typeof v === 'number' && typeof target === 'number'){ a = v; b = target; }
+  else { a = String(v).toLowerCase(); b = String(r.val).trim().toLowerCase(); }
   switch (r.op){
     case '>': return a > b; case '>=': return a >= b;
     case '<': return a < b; case '<=': return a <= b;
@@ -204,20 +232,21 @@ function ruleMatches(r, cell){
   }
   return false;
 }
-function applyRules(node){
+function applyRules(node, cols){
   node.colors = {}; node.ownWarn = 0;
-  for (const c of columns){
+  for (const c of cols){
     for (const r of rules){
       if (r.col !== c) continue;
+      // "is empty" only checks real rows, not folders
+      if (r.op === 'is empty' && node.children.length) continue;
       if (ruleMatches(r, node.vals[c])){
         node.colors[c] = r.color;
-        // only count warnings on real values, not on folder totals
-        if (r.warn && node.vals[c] && !node.vals[c].rolled) node.ownWarn++;
+        if (r.warn && !(node.vals[c] && node.vals[c].rolled)) node.ownWarn++;
         break;
       }
     }
   }
-  node.children.forEach(applyRules);
+  node.children.forEach(c => applyRules(c, cols));
   node.warn = node.ownWarn + node.children.reduce((s, c) => s + c.warn, 0);
 }
 
@@ -235,79 +264,106 @@ function markVisible(node){
 }
 
 // ---------- render ----------
-function sortedChildren(node){
+function sortedChildren(node, sort){
   const kids = node.children.slice();
-  if (!sort.col) return kids;
+  if (!sort || !sort.col) return kids;
   const key = n => sort.col === '__label' ? n.label.toLowerCase() : (n.vals[sort.col] ? n.vals[sort.col].v : undefined);
   return kids.sort((a, b) => {
     const x = key(a), y = key(b);
-    if (x === undefined && y === undefined) return 0;
-    if (x === undefined) return 1;           // empty values always last
-    if (y === undefined) return -1;
+    const ex = x === undefined || x === '', ey = y === undefined || y === '';
+    if (ex && ey) return 0;
+    if (ex) return 1;            // empty values always last
+    if (ey) return -1;
     if (typeof x === 'number' && typeof y === 'number') return (x - y) * sort.dir;
     return String(x).localeCompare(String(y), undefined, { numeric: true }) * sort.dir;
   });
 }
-const FOLDER = '<svg class="icon" viewBox="0 0 24 24" fill="#8a8f98"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-const LEAF = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#8a8f98" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/></svg>';
+const FOLDER = '<svg class="icon" viewBox="0 0 24 24" fill="#8a8f98" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const LEAF = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#8a8f98" stroke-width="2" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/></svg>';
 
 function render(){
   const wrap = document.getElementById('tableWrap');
-  if (!root){ return; }
-  markVisible(root);
-  const arrow = c => sort.col === c ? `<span class="arrow">${sort.dir > 0 ? '▲' : '▼'}</span>` : '';
-  let html = '<table><thead><tr><th data-col="__label">Name' + arrow('__label') + '</th>';
-  for (const c of columns) html += `<th data-col="${esc(c)}"${isNumericCol(c) ? ' style="text-align:right"' : ''}>${esc(c)}${arrow(c)}</th>`;
-  html += '</tr></thead><tbody>';
-  const rows = [];
-  const walk = (node, depth) => {
-    if (!node.visible) return;
-    rows.push(rowHtml(node, depth));
-    const open = expanded.has(node.path) || (query && node.childVisible);
-    if (open) sortedChildren(node).forEach(c => walk(c, depth + 1));
-  };
-  walk(root, 0);
-  html += rows.join('') + '</tbody></table>';
-  wrap.innerHTML = html;
+  if (!root) return;
+  let html = '';
+  const info = Object.entries(root.fields);
+  if (info.length && !query) html += '<div class="kv">' + info.map(([k, v]) => `<span>${esc(prettyName(k))}<b>${esc(fmtCell(v, k))}</b></span>`).join('') + '</div>';
+  for (const s of sections) html += sectionHtml(s);
+  wrap.innerHTML = html || '<div class="empty-state">Nothing matches.</div>';
 }
-function isNumericCol(c){ return root && columnTypes[c] === 'number'; }
-let columnTypes = {};
-function rowHtml(node, depth){
+function sectionHtml(s){
+  const node = s.node;
+  markVisible(node);
+  if (!node.visible) return '';
+  const sort = sorts[node.path] || { col: null, dir: 1 };
+  const closed = collapsedSections.has(node.path) && !query;
+  const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s) in this section">${node.warn}</span>` : '';
+  const colName = c => c === '__label' ? 'Name' : prettyName(c);
+  const note = sort.col
+    ? `<span class="sortnote">Sorted by ${esc(colName(sort.col))}, ${sort.dir > 0 ? 'low to high' : 'high to low'}. File order unchanged.<button data-reset="${esc(node.path)}">Back to file order</button></span>`
+    : '';
+  let html = `<div class="section"><div class="sectitle" data-sec="${esc(node.path)}"><span class="tog">${closed ? '▸' : '▾'}</span><h2>${esc(node.label)}</h2><span class="count">${node.children.length}</span>${warn}${note}</div>`;
+  if (closed) return html + '</div>';
+  const head = c => {
+    const on = sort.col === c;
+    const cls = [columnTypes[c] === 'number' ? 'num' : '', on ? 'sorted' : ''].join(' ').trim();
+    const aria = on ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none';
+    return `<th data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}"${cls ? ` class="${cls}"` : ''} title="Click to sort. Doesn't change the file.">${esc(colName(c))}${on ? `<span class="arrow">${sort.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
+  };
+  html += '<table><thead><tr>' + head('__label') + s.cols.map(head).join('') + '</tr></thead><tbody>';
+  const rows = [];
+  const walk = (n, depth) => {
+    if (!n.visible) return;
+    rows.push(rowHtml(n, depth, s.cols, !!sort.col));
+    const open = expanded.has(n.path) || (query && n.childVisible);
+    if (open) sortedChildren(n, sort).forEach(c => walk(c, depth + 1));
+  };
+  sortedChildren(node, sort).forEach(c => walk(c, 0));
+  return html + rows.join('') + '</tbody></table></div>';
+}
+function rowHtml(node, depth, cols, sorted){
   const hasKids = node.children.length > 0;
   const open = expanded.has(node.path) || (query && node.childVisible);
-  const tog = hasKids ? (open ? '▾' : '▸') : '';
-  const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s) inside">${node.warn}</span>` : '';
+  const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s)">${node.warn}</span>` : '';
+  const pos = sorted ? `<span class="pos" title="Position in the file">#${node.pos}</span>` : '';
   let html = `<tr data-path="${esc(node.path)}"${selected === node.path ? ' class="sel"' : ''}><td><div class="name" style="padding-left:${depth * 18}px">`
-    + `<span class="tog" data-tog="1">${tog}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}</div></td>`;
-  for (const c of columns){
+    + `${pos}<span class="tog" data-tog="1">${hasKids ? (open ? '▾' : '▸') : ''}</span>${hasKids ? FOLDER : LEAF}<span>${esc(node.label)}</span>${warn}</div></td>`;
+  for (const c of cols){
     const cell = node.vals[c];
     const cls = [];
     if (columnTypes[c] === 'number') cls.push('num');
     if (cell && cell.rolled) cls.push('rolled');
     if (node.colors[c]) cls.push('c-' + node.colors[c]);
-    html += `<td class="${cls.join(' ')}">${cell ? esc(fmtCell(cell.v, c)) : ''}</td>`;
+    // a rule that matched a missing value shows a visible "empty" so the color has something to land on
+    const text = cell && fmtCell(cell.v, c) !== '' ? esc(fmtCell(cell.v, c)) : (node.colors[c] ? '<i>empty</i>' : '');
+    html += `<td class="${cls.join(' ')}">${text}</td>`;
   }
   return html + '</tr>';
 }
 
 // ---------- load ----------
-const byPath = new Map();
 function index(node){ byPath.set(node.path, node); node.children.forEach(index); }
 function load(data, name){
   root = build(data, name.replace(/\.json$/i, ''), '$');
-  columns = collectColumns(root, []);
+  // each top-level container is a section with its own columns; a flat array or object is one section
+  const tops = root.children.some(c => c.children.length) ? root.children : [root];
+  sections = tops.map(node => ({ node, cols: node.children.reduce((cols, c) => collectColumns(c, cols), []) }));
+  allColumns = [...new Set(sections.flatMap(s => s.cols))];
   columnTypes = {};
-  const types = n => { for (const [k, v] of Object.entries(n.fields)) if (!columnTypes[k]) columnTypes[k] = typeof v; n.children.forEach(types); };
-  types(root);
+  const types = n => { for (const [k, v] of Object.entries(n.fields)) if (columnTypes[k] === undefined) columnTypes[k] = typeof v; n.children.forEach(types); };
+  sections.forEach(s => s.node.children.forEach(types));
   byPath.clear(); index(root);
-  expanded = new Set([root.path]);
-  root.children.forEach(c => expanded.add(c.path));
-  sort = { col: null, dir: 1 }; selected = null;
+  expanded = new Set(); collapsedSections = new Set(); sorts = {}; selected = null;
+  // open everything when the file is small
+  if (byPath.size < 300) byPath.forEach((n, p) => { if (n.children.length) expanded.add(p); });
   document.getElementById('fileName').textContent = name;
-  refresh();
-  renderRules();
+  document.getElementById('pathBar').textContent = '';
+  refresh(); renderRules();
 }
-function refresh(){ if (!root) return; computeValues(root); applyRules(root); render(); }
+function refresh(){
+  if (!root) return;
+  for (const s of sections){ computeValues(s.node, s.cols); applyRules(s.node, s.cols); }
+  render();
+}
 function readFile(file){
   const fr = new FileReader();
   fr.onload = () => {
@@ -320,13 +376,13 @@ function readFile(file){
 // ---------- rules panel ----------
 function renderRules(){
   const el = document.getElementById('rules');
-  const colOpts = sel => (columns.length ? columns : [...new Set(rules.map(r => r.col))])
-    .map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  const cols = [...new Set([...allColumns, ...rules.map(r => r.col)])];
+  const colOpts = sel => cols.map(c => `<option value="${esc(c)}"${c === sel ? ' selected' : ''}>${esc(prettyName(c))}</option>`).join('');
   el.innerHTML = rules.map((r, i) => `
     <div class="rule" data-i="${i}">
       <select data-k="col" aria-label="Column">${colOpts(r.col)}</select>
       <select data-k="op" aria-label="Condition">${OPS.map(o => `<option${o === r.op ? ' selected' : ''}>${o}</option>`).join('')}</select>
-      <input type="text" data-k="val" value="${esc(r.val)}" aria-label="Value" placeholder="e.g. 10MB"${r.op === 'is empty' ? ' disabled' : ''}>
+      <input type="text" data-k="val" value="${esc(r.val)}" aria-label="Value"${r.op === 'is empty' ? ' disabled' : ''}>
       <select data-k="color" aria-label="Color" class="c-${r.color}">${COLORS.map(c => `<option class="c-${c}"${c === r.color ? ' selected' : ''}>${c}</option>`).join('')}</select>
       <div class="full">
         <label><input type="checkbox" data-k="warn"${r.warn ? ' checked' : ''}> Warn</label>
@@ -334,7 +390,8 @@ function renderRules(){
       </div>
     </div>`).join('');
 }
-document.getElementById('rules').addEventListener('input', e => {
+const rulesEl = document.getElementById('rules');
+rulesEl.addEventListener('input', e => {
   const box = e.target.closest('.rule'); if (!box) return;
   const r = rules[+box.dataset.i], k = e.target.dataset.k;
   r[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
@@ -342,12 +399,12 @@ document.getElementById('rules').addEventListener('input', e => {
   if (k === 'op') box.querySelector('[data-k=val]').disabled = r.op === 'is empty';
   saveRules(); refresh();
 });
-document.getElementById('rules').addEventListener('click', e => {
+rulesEl.addEventListener('click', e => {
   const d = e.target.dataset.del; if (d === undefined) return;
   rules.splice(+d, 1); saveRules(); renderRules(); refresh();
 });
 document.getElementById('addRule').onclick = () => {
-  rules.push({ col: columns[0] || 'value', op: '>', val: '', color: 'red', warn: false });
+  rules.push({ col: allColumns[0] || 'value', op: '>', val: '', color: 'red', warn: false });
   saveRules(); renderRules();
 };
 document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); saveRules(); renderRules(); refresh(); };
@@ -360,28 +417,31 @@ document.getElementById('exportRules').onclick = async e => {
 
 // ---------- table events ----------
 document.getElementById('tableWrap').addEventListener('click', e => {
-  const th = e.target.closest('th');
+  const reset = e.target.closest('[data-reset]');
+  if (reset){ delete sorts[reset.dataset.reset]; render(); return; }
+  const sec = e.target.closest('.sectitle');
+  if (sec){ const p = sec.dataset.sec; collapsedSections.has(p) ? collapsedSections.delete(p) : collapsedSections.add(p); render(); return; }
+  const th = e.target.closest('th[data-sort]');
   if (th){
-    const c = th.dataset.col;
-    // click cycles: ascending, descending, back to file order (numbers start high to low)
+    const p = th.dataset.sort, c = th.dataset.col, cur = sorts[p] || { col: null, dir: 1 };
+    // click cycles: one direction, the other, back to file order. Numbers start high to low.
     const first = columnTypes[c] === 'number' ? -1 : 1;
-    if (sort.col !== c) sort = { col: c, dir: first };
-    else if (sort.dir === first) sort.dir = -first;
-    else sort = { col: null, dir: 1 };
+    if (cur.col !== c) sorts[p] = { col: c, dir: first };
+    else if (cur.dir === first) sorts[p] = { col: c, dir: -first };
+    else delete sorts[p];
     render(); return;
   }
   const tr = e.target.closest('tr[data-path]'); if (!tr) return;
   const p = tr.dataset.path;
-  if (e.target.closest('[data-tog]') || e.detail === 2){
-    expanded.has(p) ? expanded.delete(p) : expanded.add(p);
-  }
+  if (e.target.closest('[data-tog]') || e.detail === 2) expanded.has(p) ? expanded.delete(p) : expanded.add(p);
   selected = p;
   document.getElementById('pathBar').textContent = p;
   render();
 });
-document.getElementById('expandAll').onclick = () => { byPath.forEach((n, p) => { if (n.children.length) expanded.add(p); }); render(); };
-document.getElementById('collapseAll').onclick = () => { expanded = new Set(root ? [root.path] : []); render(); };
+document.getElementById('expandAll').onclick = () => { collapsedSections.clear(); byPath.forEach((n, p) => { if (n.children.length) expanded.add(p); }); render(); };
+document.getElementById('collapseAll').onclick = () => { expanded = new Set(); render(); };
 document.getElementById('search').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); render(); });
+document.getElementById('totals').addEventListener('change', e => { totalsMode = e.target.value; refresh(); });
 
 // ---------- file open / drop ----------
 const fileInput = document.getElementById('fileInput');
@@ -397,51 +457,69 @@ window.addEventListener('drop', e => {
   const f = e.dataTransfer.files[0]; if (f) readFile(f);
 });
 
-// ---------- sample data ----------
-function makeSample(){
-  const KB = 1024, MB = KB * KB;
-  const tex = (name, res, fmt, size, afmt, asize) => ({ name, type: 'Texture', resolution: res, iosFormat: fmt, iosSize: size, androidFormat: afmt || fmt, androidSize: asize || size });
-  return {
-    name: 'Assets', children: [
-      { name: 'Environment', children: [
-        { name: 'WorldMap', children: [
-          { name: 'Textures', children: [
-            tex('map_ground_01', '2048x2048', 'ASTC_6x6', 1.8 * MB, 'ETC2', 2.0 * MB),
-            tex('map_ground_02', '2048x2048', 'ASTC_6x6', 1.8 * MB, 'ETC2', 2.0 * MB),
-            tex('map_sky', '2048x512', 'RGBA32', 4 * MB),
-          ]},
-          { name: 'Sprites', children: [
-            tex('icons_atlas', '1024x1024', 'ASTC_4x4', 1 * MB, 'ETC2', 0.7 * MB),
-            tex('markers_atlas', '512x512', 'ASTC_4x4', 256 * KB, 'ETC2', 180 * KB),
-          ]},
-        ]},
-        { name: 'Dungeon', children: [
-          tex('dungeon_floor', '4096x4096', 'ASTC_6x6', 7.1 * MB, 'ETC2', 8 * MB),
-          tex('dungeon_wall', '4096x4096', 'ASTC_6x6', 7.1 * MB, 'ETC2', 8 * MB),
-          tex('torch_glow', '256x256', 'RGBA32', 256 * KB),
-        ]},
-      ]},
-      { name: 'Characters', children: [
-        { name: 'Hero', children: [
-          tex('hero_diffuse', '2048x2048', 'ASTC_4x4', 4 * MB, 'ETC2', 2.7 * MB),
-          tex('hero_normal', '2048x2048', 'ASTC_4x4', 4 * MB, 'ETC2', 2.7 * MB),
-        ]},
-        { name: 'Enemies', children: [
-          tex('goblin', '1024x1024', 'ASTC_6x6', 450 * KB, 'ETC2', 512 * KB),
-          tex('troll', '1024x1024', 'ASTC_6x6', 450 * KB, 'ETC2', 512 * KB),
-          tex('dragon', '4096x4096', 'RGBA32', 64 * MB),
-        ]},
-      ]},
-      { name: 'UI', children: [
-        tex('main_menu_bg', '2732x2048', 'ASTC_6x6', 2.5 * MB, 'ETC2', 2.8 * MB),
-        tex('buttons_atlas', '1024x1024', 'ASTC_4x4', 1 * MB, 'ETC2', 0.7 * MB),
-        tex('font_atlas', '512x512', 'Alpha8', 256 * KB),
-      ]},
-    ]
-  };
-}
-document.getElementById('sampleBtn').onclick = () => load(makeSample(), 'asset_sizes_sample.json');
+// ---------- sample ----------
+document.getElementById('sampleBtn').onclick = () => load(JSON.parse(document.getElementById('sample').textContent), 'game_data_sample.json');
 renderRules();
+}
+</script>
+<!-- Same data as samples/game_data_sample.json, kept inline so Load sample works when the page is opened from disk. -->
+<script type="application/json" id="sample">
+{
+  "game": "Sample RPG",
+  "version": "0.3.1",
+  "lastEdited": "2026-12-17",
+  "heroes": [
+    { "name": "Aria", "class": "Warrior", "rarity": "Common", "hp": 1200, "attack": 85, "defense": 60, "speed": 1.0, "cost": 100, "unlocked": true },
+    { "name": "Bram", "class": "Tank", "rarity": "Rare", "hp": 2100, "attack": 55, "defense": 120, "speed": 0.8, "cost": 250, "unlocked": true },
+    { "name": "Cyra", "class": "Mage", "rarity": "Epic", "hp": 780, "attack": 140, "defense": 30, "speed": 1.1, "cost": 400, "unlocked": false },
+    { "name": "Dax", "class": "Rogue", "rarity": "Rare", "hp": 900, "attack": 115, "defense": 40, "speed": 1.4, "cost": 300, "unlocked": true },
+    { "name": "Elowen", "class": "Healer", "rarity": "Common", "hp": 850, "attack": 35, "defense": 45, "speed": 1.0, "cost": 120, "unlocked": true },
+    { "name": "Fenn", "class": "Ranger", "rarity": "Epic", "hp": 950, "attack": 125, "defense": 50, "speed": 1.2, "cost": 420, "unlocked": false },
+    { "name": "Grimm", "class": "Warlock", "rarity": "Legendary", "hp": 1100, "attack": 210, "defense": 55, "speed": 1.0, "cost": 800, "unlocked": false },
+    { "name": "Hollis", "class": "Paladin", "rarity": "Legendary", "hp": 1800, "attack": 130, "defense": 110, "speed": 0.9, "cost": 750, "unlocked": false }
+  ],
+  "worlds": [
+    {
+      "name": "Greenwood", "biome": "Forest", "unlockAtLevel": 1,
+      "levels": [
+        { "name": "1-1 Trailhead", "difficulty": 1, "enemies": 12, "goldReward": 50, "boss": "" },
+        { "name": "1-2 Mossy Hollow", "difficulty": 2, "enemies": 18, "goldReward": 70, "boss": "" },
+        { "name": "1-3 Old Bridge", "difficulty": 3, "enemies": 22, "goldReward": 90, "boss": "" },
+        { "name": "1-4 Treant's Den", "difficulty": 4, "enemies": 8, "goldReward": 200, "boss": "Elder Treant" }
+      ]
+    },
+    {
+      "name": "Ashfall", "biome": "Volcano", "unlockAtLevel": 10,
+      "levels": [
+        { "name": "2-1 Cinder Road", "difficulty": 4, "enemies": 24, "goldReward": 120, "boss": "" },
+        { "name": "2-2 Lava Tubes", "difficulty": 6, "enemies": 30, "goldReward": 150, "boss": "" },
+        { "name": "2-3 Obsidian Gate", "difficulty": 9, "enemies": 35, "goldReward": 160, "boss": "" },
+        { "name": "2-4 Magma Throne", "difficulty": 7, "enemies": 10, "goldReward": 400, "boss": "Ember King" }
+      ]
+    },
+    {
+      "name": "Frostpeak", "biome": "Tundra", "unlockAtLevel": 20,
+      "levels": [
+        { "name": "3-1 Snowline", "difficulty": 7, "enemies": 28, "goldReward": 220, "boss": "" },
+        { "name": "3-2 Ice Caves", "difficulty": 8, "enemies": 32, "goldReward": 260, "boss": "" },
+        { "name": "3-3 Glacier Pass", "difficulty": 8, "enemies": 36, "goldReward": 280, "boss": "" },
+        { "name": "3-4 Frozen Spire", "difficulty": 10, "enemies": 12, "goldReward": 650, "boss": "Rime Wyrm" }
+      ]
+    }
+  ],
+  "items": [
+    { "name": "Iron Sword", "type": "Weapon", "rarity": "Common", "price": 80, "damage": 12, "weight": 3.0, "stackable": false },
+    { "name": "Oak Shield", "type": "Armor", "rarity": "Common", "price": 60, "damage": 0, "weight": 4.5, "stackable": false },
+    { "name": "Health Potion", "type": "Consumable", "rarity": "Common", "price": 15, "damage": 0, "weight": 0.2, "stackable": true },
+    { "name": "Mana Potion", "type": "Consumable", "rarity": "Common", "price": 20, "damage": 0, "weight": 0.2, "stackable": true },
+    { "name": "Shadow Dagger", "type": "Weapon", "rarity": "Rare", "price": 340, "damage": 28, "weight": 1.0, "stackable": false },
+    { "name": "Ember Staff", "type": "Weapon", "rarity": "Epic", "damage": 45, "weight": 2.0, "stackable": false },
+    { "name": "Frost Plate", "type": "Armor", "rarity": "Epic", "price": 900, "damage": 0, "weight": 12.0, "stackable": false },
+    { "name": "Phoenix Feather", "type": "Consumable", "rarity": "Legendary", "price": 1500, "damage": 0, "weight": 0.1, "stackable": true },
+    { "name": "Dragonfang", "type": "Weapon", "rarity": "Legendary", "price": 2400, "damage": 72, "weight": 4.0, "stackable": false },
+    { "name": "Lucky Coin", "type": "Trinket", "rarity": "Rare", "price": 250, "damage": 0, "weight": 0.1, "stackable": false }
+  ]
+}
 </script>
 </body>
 </html>

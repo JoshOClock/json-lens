@@ -1,0 +1,56 @@
+{
+  "game": "Sample RPG",
+  "version": "0.3.1",
+  "lastEdited": "2026-12-17",
+  "heroes": [
+    { "name": "Aria", "class": "Warrior", "rarity": "Common", "hp": 1200, "attack": 85, "defense": 60, "speed": 1.0, "cost": 100, "unlocked": true },
+    { "name": "Bram", "class": "Tank", "rarity": "Rare", "hp": 2100, "attack": 55, "defense": 120, "speed": 0.8, "cost": 250, "unlocked": true },
+    { "name": "Cyra", "class": "Mage", "rarity": "Epic", "hp": 780, "attack": 140, "defense": 30, "speed": 1.1, "cost": 400, "unlocked": false },
+    { "name": "Dax", "class": "Rogue", "rarity": "Rare", "hp": 900, "attack": 115, "defense": 40, "speed": 1.4, "cost": 300, "unlocked": true },
+    { "name": "Elowen", "class": "Healer", "rarity": "Common", "hp": 850, "attack": 35, "defense": 45, "speed": 1.0, "cost": 120, "unlocked": true },
+    { "name": "Fenn", "class": "Ranger", "rarity": "Epic", "hp": 950, "attack": 125, "defense": 50, "speed": 1.2, "cost": 420, "unlocked": false },
+    { "name": "Grimm", "class": "Warlock", "rarity": "Legendary", "hp": 1100, "attack": 210, "defense": 55, "speed": 1.0, "cost": 800, "unlocked": false },
+    { "name": "Hollis", "class": "Paladin", "rarity": "Legendary", "hp": 1800, "attack": 130, "defense": 110, "speed": 0.9, "cost": 750, "unlocked": false }
+  ],
+  "worlds": [
+    {
+      "name": "Greenwood", "biome": "Forest", "unlockAtLevel": 1,
+      "levels": [
+        { "name": "1-1 Trailhead", "difficulty": 1, "enemies": 12, "goldReward": 50, "boss": "" },
+        { "name": "1-2 Mossy Hollow", "difficulty": 2, "enemies": 18, "goldReward": 70, "boss": "" },
+        { "name": "1-3 Old Bridge", "difficulty": 3, "enemies": 22, "goldReward": 90, "boss": "" },
+        { "name": "1-4 Treant's Den", "difficulty": 4, "enemies": 8, "goldReward": 200, "boss": "Elder Treant" }
+      ]
+    },
+    {
+      "name": "Ashfall", "biome": "Volcano", "unlockAtLevel": 10,
+      "levels": [
+        { "name": "2-1 Cinder Road", "difficulty": 4, "enemies": 24, "goldReward": 120, "boss": "" },
+        { "name": "2-2 Lava Tubes", "difficulty": 6, "enemies": 30, "goldReward": 150, "boss": "" },
+        { "name": "2-3 Obsidian Gate", "difficulty": 9, "enemies": 35, "goldReward": 160, "boss": "" },
+        { "name": "2-4 Magma Throne", "difficulty": 7, "enemies": 10, "goldReward": 400, "boss": "Ember King" }
+      ]
+    },
+    {
+      "name": "Frostpeak", "biome": "Tundra", "unlockAtLevel": 20,
+      "levels": [
+        { "name": "3-1 Snowline", "difficulty": 7, "enemies": 28, "goldReward": 220, "boss": "" },
+        { "name": "3-2 Ice Caves", "difficulty": 8, "enemies": 32, "goldReward": 260, "boss": "" },
+        { "name": "3-3 Glacier Pass", "difficulty": 8, "enemies": 36, "goldReward": 280, "boss": "" },
+        { "name": "3-4 Frozen Spire", "difficulty": 10, "enemies": 12, "goldReward": 650, "boss": "Rime Wyrm" }
+      ]
+    }
+  ],
+  "items": [
+    { "name": "Iron Sword", "type": "Weapon", "rarity": "Common", "price": 80, "damage": 12, "weight": 3.0, "stackable": false },
+    { "name": "Oak Shield", "type": "Armor", "rarity": "Common", "price": 60, "damage": 0, "weight": 4.5, "stackable": false },
+    { "name": "Health Potion", "type": "Consumable", "rarity": "Common", "price": 15, "damage": 0, "weight": 0.2, "stackable": true },
+    { "name": "Mana Potion", "type": "Consumable", "rarity": "Common", "price": 20, "damage": 0, "weight": 0.2, "stackable": true },
+    { "name": "Shadow Dagger", "type": "Weapon", "rarity": "Rare", "price": 340, "damage": 28, "weight": 1.0, "stackable": false },
+    { "name": "Ember Staff", "type": "Weapon", "rarity": "Epic", "damage": 45, "weight": 2.0, "stackable": false },
+    { "name": "Frost Plate", "type": "Armor", "rarity": "Epic", "price": 900, "damage": 0, "weight": 12.0, "stackable": false },
+    { "name": "Phoenix Feather", "type": "Consumable", "rarity": "Legendary", "price": 1500, "damage": 0, "weight": 0.1, "stackable": true },
+    { "name": "Dragonfang", "type": "Weapon", "rarity": "Legendary", "price": 2400, "damage": 72, "weight": 4.0, "stackable": false },
+    { "name": "Lucky Coin", "type": "Trinket", "rarity": "Rare", "price": 250, "damage": 0, "weight": 0.1, "stackable": false }
+  ]
+}
