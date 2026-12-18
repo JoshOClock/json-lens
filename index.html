@@ -270,7 +270,9 @@ const byPath = new Map();
 let dataRoot = null, currentName = '', undoStack = [], savedAt = 0, selCell = null;  // selCell: { path, col }
 let editedKeys = new Map();   // "path|col" -> number of edits still in the undo stack
 const COLORS = ['red','orange','yellow','green','blue','purple','gray'];
-const OPS = ['>','>=','<','<=','=','!=','contains','is empty'];
+const OPS = ['>','>=','<','<=','=','!=','contains','is empty','is highest','is lowest'];
+// conditions that don't take a value
+const NO_VALUE = new Set(['is empty', 'is highest', 'is lowest']);
 const LABEL_KEYS = ['name','label','title','id'];
 const isBytesCol = c => /size|bytes/i.test(c);
 
@@ -389,9 +391,26 @@ function computeValues(node, cols, sec){
 }
 
 // ---------- rules ----------
-function ruleMatches(r, cell){
+// The highest and lowest number among the rows of one list (a section, or the rows inside one folder).
+// Folder rows count with whatever they show, so "highest" on worlds can pick the world with the most gold.
+function extremes(parent, col){
+  if (!parent) return null;
+  parent._ext = parent._ext && parent._extAt === refreshId ? parent._ext : {};
+  parent._extAt = refreshId;
+  if (!(col in parent._ext)){
+    const nums = parent.children.map(ch => ch.vals[col]).filter(x => x && typeof x.v === 'number').map(x => x.v);
+    parent._ext[col] = nums.length > 1 ? { hi: Math.max(...nums), lo: Math.min(...nums) } : null;
+  }
+  return parent._ext[col];
+}
+function ruleMatches(r, cell, node, col){
   const v = cell ? cell.v : undefined;
   if (r.op === 'is empty') return v === undefined || v === null || v === '';
+  if (r.op === 'is highest' || r.op === 'is lowest'){
+    if (typeof v !== 'number') return false;
+    const e = extremes(node && node.parent, col);
+    return !!e && e.hi !== e.lo && v === (r.op === 'is highest' ? e.hi : e.lo);
+  }
   if (v === undefined || v === null) return false;
   if (r.op === 'contains') return String(v).toLowerCase().includes(String(r.val).toLowerCase());
   const target = parseValue(r.val);
@@ -421,7 +440,7 @@ function applyRules(node, cols, sec){
       if (r.col === '*' && r.op === 'is empty' && !siblingKeys(node).has(c)) continue;
       // "is empty" only checks real rows, not folders
       if (r.op === 'is empty' && node.children.length) continue;
-      if (ruleMatches(r, node.vals[c])){
+      if (ruleMatches(r, node.vals[c], node, c)){
         node.colors[c] = r.color;
         if (r.warn && !(node.vals[c] && node.vals[c].rolled)) node.ownWarn++;
         break;
@@ -661,6 +680,8 @@ const TEMPLATES = [
       if (!sd) return null;
       return [{ op:'>', val:String(round(m + 2 * sd)), color:'red', warn:true }, { op:'<', val:String(round(m - 2 * sd)), color:'blue', warn:true }];
   } },
+  { name: 'Highest and lowest in each list', make: v => v.filter(x => typeof x === 'number').length > 1 ? [
+      { op:'is highest', val:'', color:'green', warn:false }, { op:'is lowest', val:'', color:'red', warn:false }] : null },
   { name: 'Top and bottom 25%', make: v => {
       const n = v.filter(x => typeof x === 'number').sort((a, b) => a - b); if (n.length < 4) return null;
       const q = p => n[Math.min(n.length - 1, Math.floor(p * (n.length - 1)))];
@@ -724,7 +745,7 @@ function drawPop(msg){
     ${rs.map(({ r, i }) => `
       <div class="prule" data-i="${i}">
         <select data-k="op" aria-label="Condition">${OPS.map(o => `<option${o === r.op ? ' selected' : ''}>${o}</option>`).join('')}</select>
-        <input type="text" data-k="val" value="${esc(r.val)}" aria-label="Value"${r.op === 'is empty' ? ' disabled' : ''}>
+        <input type="text" data-k="val" value="${esc(r.val)}" aria-label="Value"${NO_VALUE.has(r.op) ? ' disabled' : ''}>
         <select data-k="color" aria-label="Color" class="c-${r.color}">${COLORS.map(c => `<option class="c-${c}"${c === r.color ? ' selected' : ''}>${c}</option>`).join('')}</select>
         <div class="full"><label><input type="checkbox" data-k="warn"${r.warn ? ' checked' : ''}> Warn</label><button class="del" data-act="del" data-i="${i}" aria-label="Delete rule">Delete</button></div>
       </div>`).join('')}
@@ -759,7 +780,7 @@ document.addEventListener('input', e => {
   const r = rules[+box.dataset.i], k = e.target.dataset.k;
   r[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (k === 'color') e.target.className = 'c-' + r.color;
-  if (k === 'op') box.querySelector('[data-k=val]').disabled = r.op === 'is empty';
+  if (k === 'op') box.querySelector('[data-k=val]').disabled = NO_VALUE.has(r.op);
   saveRules(); refresh(); renderRules();
 });
 document.addEventListener('click', e => {
