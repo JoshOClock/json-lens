@@ -109,6 +109,37 @@ button:disabled{opacity:.45;cursor:default}
 .rule .full label{display:flex;gap:4px;align-items:center;color:var(--dim)}
 .rule .del{margin-left:auto;padding:3px 8px}
 .hint{color:var(--dim);font-size:12px;margin:10px 0}
+.side-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.side-actions button{padding:5px 9px;font-size:12px}
+.help summary{cursor:pointer;color:var(--dim);font-size:12px;margin-top:14px}
+.rb-demo{color:#9ec1ff}
+.sum-sec{margin:12px 0 4px;font-size:12px;font-weight:600;color:var(--text)}
+.sum-col{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:#222326;border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:4px 0;font-size:12px}
+.sum-col:hover{background:#2a2c31}
+.sum-col .n{margin-left:auto;color:var(--dim)}
+.dots{display:flex;gap:3px}.dot{width:8px;height:8px;border-radius:50%}
+.dot.red{background:var(--red)}.dot.orange{background:var(--orange)}.dot.yellow{background:var(--yellow)}.dot.green{background:var(--green)}.dot.blue{background:var(--blue)}.dot.purple{background:var(--purple)}.dot.gray{background:var(--gray)}
+/* rules button on each column header */
+.rb{margin-left:6px;padding:0 5px;height:18px;line-height:16px;font-size:11px;border-radius:4px;background:transparent;border:1px solid transparent;color:#6f7177;display:inline-flex;align-items:center;gap:3px;vertical-align:middle}
+.head .cell:hover .rb{color:var(--text);border-color:var(--line)}
+.rb.has{color:#9ec1ff;border-color:#34508a;background:#22314f}
+.sectitle .rb{color:var(--dim);border-color:var(--line);margin-left:4px}
+.sectitle .rb.has{color:#9ec1ff;border-color:#34508a}
+.rb .dot{width:6px;height:6px}
+/* column rules popover */
+.pop{position:fixed;z-index:70;width:360px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;background:#26272b;border:1px solid #4a4c53;border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.55);padding:12px}
+.pop-h{display:flex;align-items:baseline;gap:6px;margin-bottom:10px}
+.pop-h b{font-size:14px}.pop-h span{color:var(--dim)}
+.pop-h .x{margin-left:auto;padding:2px 8px}
+.pop select.tpl{width:100%;margin-bottom:10px}
+.prule{display:grid;grid-template-columns:84px 1fr 86px;gap:6px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:#222326}
+.prule .full{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+.prule .full label{display:flex;gap:4px;align-items:center;color:var(--dim)}
+.prule .del{margin-left:auto;padding:2px 8px}
+.pop-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pop-row button{padding:4px 9px;font-size:12px}
+.pop .msg{min-height:16px;margin:8px 0 0}
+.pop .savetpl{display:flex;gap:6px;margin-top:8px}.pop .savetpl input{flex:1}
 .drop{position:fixed;inset:0;background:rgba(76,141,255,.15);border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;font-size:20px;z-index:9}
 .drop.on{display:flex}
 .empty-state{padding:60px 20px;text-align:center;color:var(--dim)}
@@ -177,20 +208,28 @@ button:disabled{opacity:.45;cursor:default}
       <pre class="jsonview" id="jsonView" aria-label="Raw JSON"></pre>
     </div>
     <aside class="side">
-      <h2>Highlight rules</h2>
-      <div id="rules"></div>
-      <button id="addRule">+ Add rule</button>
-      <p class="hint">The Lens button switches between this table and the raw JSON underneath it, opening at the same spot in the file.</p>
-      <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. A rule applies in every section that has that column. Rules with Warn checked add a count badge to the row and every folder above it.</p>
-      <p class="hint">Click a column header to sort that section. Sorting is view only: the file keeps its order, and each row shows its file position while sorted.</p>
-      <p class="hint">A value that matches the name of a row in another section becomes a link (↗). The row it points to shows ↩ with how many places use it. Double-click a column header to rename that field in every row of the section.</p>
-      <p class="hint">Drag the ⠿ handle at the start of a row to move it. The row follows your pointer and the list opens a gap where it will land. It can go anywhere in its own list, or into another list whose rows have mostly the same fields, like a level into a different world. Places it can go light up while you drag. Alt+Up/Down moves the selected row within its list.</p>
-      <p class="hint">To edit, click a cell and start typing, press Enter, or double-click. Arrow keys move, Tab and Enter save and move on, Esc cancels, Delete clears. Edited cells get an orange corner. Ctrl+Z undoes.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button id="exportRules">Copy rules</button>
-        <button id="resetRules">Reset rules</button>
+      <h2>Rules</h2>
+      <p class="hint">Rules live at three levels. Click <span class="rb-demo" aria-hidden="true">◧</span> on a column header for that column, on a section title for every column in the section, or below for the whole file. A column's own rules are checked first, then the section's, then the file's.</p>
+      <button id="fileRules" class="sum-col" style="justify-content:center">◧ Rules for every section</button>
+      <div id="ruleSummary"></div>
+      <div class="side-actions">
+        <button id="loadAllRules">Load rules file</button>
+        <button id="copyAllRules">Copy all rules</button>
+        <button id="saveAllRules">Download rules</button>
+        <button id="resetRules">Reset to defaults</button>
       </div>
+      <p class="hint" id="sideMsg" aria-live="polite"></p>
+      <details class="help">
+        <summary>How to use</summary>
+        <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. Rules with Warn checked add a count badge to the row and every folder above it.</p>
+        <p class="hint">The Lens button switches between this table and the raw JSON underneath it, opening at the same spot in the file.</p>
+        <p class="hint">Click a column header to sort that section. Sorting is view only: the file keeps its order, and each row shows its file position while sorted. Double-click a header to rename that field in every row of the section.</p>
+        <p class="hint">A value that matches the name of a row in another section becomes a link (↗). The row it points to shows ↩ with how many places use it.</p>
+        <p class="hint">Drag the ⠿ handle at the start of a row to move it, within its list or into another list whose rows have mostly the same fields. Alt+Up/Down moves the selected row within its list.</p>
+        <p class="hint">To edit, click a cell and start typing, press Enter, or double-click. Arrow keys move, Tab and Enter save and move on, Esc cancels, Delete clears. Edited cells get an orange corner. Ctrl+Z undoes.</p>
+      </details>
     </aside>
+    <input type="file" id="ruleFile" accept=".json,application/json" hidden>
   </div>
 </div>
 <div class="drop" id="drop">Drop JSON to open</div>
@@ -211,21 +250,30 @@ const OPS = ['>','>=','<','<=','=','!=','contains','is empty'];
 const LABEL_KEYS = ['name','label','title','id'];
 const isBytesCol = c => /size|bytes/i.test(c);
 
+// Every rule belongs to one column in one section. section is the section's JSON path, like "$.characters".
+const rarity = sec => [
+  { section: sec, col:'rarity', op:'=', val:'Legendary', color:'purple', warn:false },
+  { section: sec, col:'rarity', op:'=', val:'Epic', color:'orange', warn:false },
+  { section: sec, col:'rarity', op:'=', val:'Rare', color:'blue', warn:false },
+];
 const DEFAULT_RULES = [
-  { col:'rarity', op:'=', val:'Legendary', color:'purple', warn:false },
-  { col:'rarity', op:'=', val:'Epic', color:'orange', warn:false },
-  { col:'rarity', op:'=', val:'Rare', color:'blue', warn:false },
-  { col:'attack', op:'>', val:'180', color:'red', warn:true },
-  { col:'difficulty', op:'>=', val:'9', color:'red', warn:false },
-  { col:'price', op:'is empty', val:'', color:'yellow', warn:true },
-  { col:'unlocked', op:'=', val:'false', color:'gray', warn:false },
+  ...rarity('$.characters'),
+  { section:'$.characters', col:'attack', op:'>', val:'180', color:'red', warn:true },
+  { section:'$.characters', col:'unlocked', op:'=', val:'false', color:'gray', warn:false },
+  { section:'$.worlds', col:'difficulty', op:'>=', val:'9', color:'red', warn:false },
+  ...rarity('$.items'),
+  { section:'$.items', col:'price', op:'is empty', val:'', color:'yellow', warn:true },
 ];
 let rules = loadRules();
 function loadRules(){
-  try { const r = JSON.parse(localStorage.getItem('json-lens-rules-v2')); if (Array.isArray(r)) return r; } catch(e){}
+  try { const r = JSON.parse(localStorage.getItem('json-lens-rules-v3')); if (Array.isArray(r)) return r; } catch(e){}
   return DEFAULT_RULES.map(r => ({...r}));
 }
-function saveRules(){ try { localStorage.setItem('json-lens-rules-v2', JSON.stringify(rules)); } catch(e){} }
+function saveRules(){ try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); } catch(e){} }
+const rulesOf = (sec, col) => rules.filter(r => r.section === sec && r.col === col);
+// "*" as a column means every column in the section; "*" as a section means every section in the file
+const rulesFor = (sec, col) => [...rulesOf(sec, col), ...rulesOf(sec, '*'), ...rulesOf('*', col), ...rulesOf('*', '*')];
+const cleanRule = r => ({ op: OPS.includes(r.op) ? r.op : '=', val: r.val === undefined || r.val === null ? '' : String(r.val), color: COLORS.includes(r.color) ? r.color : 'red', warn: !!r.warn });
 
 // ---------- helpers ----------
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -324,11 +372,20 @@ function ruleMatches(r, cell){
   }
   return false;
 }
-function applyRules(node, cols){
+let refreshId = 0;
+function siblingKeys(node){
+  const p = node.parent;
+  if (!p) return new Set(Object.keys(node.fields));
+  if (p._keysAt !== refreshId){ p._keys = new Set(p.children.flatMap(ch => Object.keys(ch.fields))); p._keysAt = refreshId; }
+  return p._keys;
+}
+function applyRules(node, cols, sec){
   node.colors = {}; node.ownWarn = 0;
   for (const c of cols){
-    for (const r of rules){
-      if (r.col !== c) continue;
+    for (const r of rulesFor(sec, c)){
+      // a rule for every column only checks "empty" on fields the row's neighbours have,
+      // so a level isn't flagged for missing a world's fields
+      if (r.col === '*' && r.op === 'is empty' && !siblingKeys(node).has(c)) continue;
       // "is empty" only checks real rows, not folders
       if (r.op === 'is empty' && node.children.length) continue;
       if (ruleMatches(r, node.vals[c])){
@@ -338,7 +395,7 @@ function applyRules(node, cols){
       }
     }
   }
-  node.children.forEach(c => applyRules(c, cols));
+  node.children.forEach(c => applyRules(c, cols, sec));
   node.warn = node.ownWarn + node.children.reduce((s, c) => s + c.warn, 0);
 }
 
@@ -382,6 +439,11 @@ function render(){
   for (const s of sections) html += sectionHtml(s);
   wrap.innerHTML = html || '<div class="empty-state">Nothing matches.</div>';
 }
+function secRulesBtn(key){
+  const rs = rulesOf(key, '*');
+  const dots = [...new Set(rs.map(r => r.color))].slice(0, 3).map(x => `<span class="dot ${x}"></span>`).join('');
+  return `<button class="rb sec${rs.length ? ' has' : ''}" data-rules="${esc(key)}" data-rcol="*" aria-label="Rules for every column in this section${rs.length ? ', ' + rs.length + ' set' : ''}" title="Rules for every column in this section">${rs.length ? dots + rs.length + ' section rules' : '◧ Section rules'}</button>`;
+}
 function sectionHtml(s){
   const node = s.node;
   markVisible(node);
@@ -393,14 +455,20 @@ function sectionHtml(s){
   const note = sort.col
     ? `<span class="sortnote">Sorted by ${esc(colName(sort.col))}, ${sort.dir > 0 ? 'low to high' : 'high to low'}. File order unchanged.<button data-reset="${esc(node.path)}">Back to file order</button></span>`
     : '';
-  let html = `<div class="section"><div class="sectitle" data-sec="${esc(node.path)}" data-jpath="${esc(node.jpath)}"><span class="tog">${closed ? '▸' : '▾'}</span><h2>${esc(node.label)}</h2><span class="count">${node.children.length}</span>${warn}${note}</div>`;
+  let html = `<div class="section"><div class="sectitle" data-sec="${esc(node.path)}" data-jpath="${esc(node.jpath)}"><span class="tog">${closed ? '▸' : '▾'}</span><h2>${esc(node.label)}</h2><span class="count">${node.children.length}</span>${warn}${secRulesBtn(node.jpath)}${note}</div>`;
   if (closed) return html + '</div>';
   const head = c => {
     const on = sort.col === c;
     const cls = ['cell', columnTypes[c] === 'number' ? 'num' : '', on ? 'sorted' : ''].join(' ').trim();
     const aria = on ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none';
     const tip = c === '__label' ? 'Click to sort. Sorting doesn\'t change the file.' : 'Click to sort (doesn\'t change the file). Double-click to rename this field.';
-    return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span></div>`;
+    let rb = '';
+    if (c !== '__label'){
+      const rs = rulesOf(node.jpath, c);
+      const dots = [...new Set(rs.map(r => r.color))].slice(0, 3).map(x => `<span class="dot ${x}"></span>`).join('');
+      rb = `<button class="rb${rs.length ? ' has' : ''}" data-rules="${esc(node.jpath)}" data-rcol="${esc(c)}" aria-label="Rules for ${esc(colName(c))}${rs.length ? ', ' + rs.length + ' set' : ''}" title="Rules for this column">${rs.length ? dots + rs.length : '◧'}</button>`;
+    }
+    return `<div role="columnheader" data-sort="${esc(node.path)}" data-col="${esc(c)}" aria-sort="${aria}" class="${cls}" title="${tip}">${esc(colName(c))}<span class="arrow${on ? '' : ' off'}">${on && sort.dir > 0 ? '▲' : '▼'}</span>${rb}</div>`;
   };
   const n = s.cols.length + 1;
   html += `<div class="grid" role="table" style="grid-template-columns:32px repeat(${n - 1}, max-content) minmax(max-content, 1fr)">`;
@@ -478,8 +546,9 @@ function model(){
 }
 function refresh(){
   if (!root) return;
+  refreshId++;
   if (!lensOn) renderJson();
-  for (const s of sections){ computeValues(s.node, s.cols); applyRules(s.node, s.cols); }
+  for (const s of sections){ computeValues(s.node, s.cols); applyRules(s.node, s.cols, s.node.jpath); }
   computeLinks();
   render();
 }
@@ -533,54 +602,271 @@ function readFile(file){
   fr.readAsText(file);
 }
 
-// ---------- rules panel ----------
-function renderRules(){
-  const el = document.getElementById('rules');
-  const cols = [...new Set([...allColumns, ...rules.map(r => r.col)])];
-  const colOpts = sel => cols.map(c => `<option value="${esc(c)}"${c === sel ? ' selected' : ''}>${esc(prettyName(c))}</option>`).join('');
-  el.innerHTML = rules.map((r, i) => `
-    <div class="rule" data-i="${i}">
-      <select data-k="col" aria-label="Column">${colOpts(r.col)}</select>
-      <select data-k="op" aria-label="Condition">${OPS.map(o => `<option${o === r.op ? ' selected' : ''}>${o}</option>`).join('')}</select>
-      <input type="text" data-k="val" value="${esc(r.val)}" aria-label="Value"${r.op === 'is empty' ? ' disabled' : ''}>
-      <select data-k="color" aria-label="Color" class="c-${r.color}">${COLORS.map(c => `<option class="c-${c}"${c === r.color ? ' selected' : ''}>${c}</option>`).join('')}</select>
-      <div class="full">
-        <label><input type="checkbox" data-k="warn"${r.warn ? ' checked' : ''}> Warn</label>
-        <button class="del" data-del="${i}" aria-label="Delete rule">Delete</button>
-      </div>
-    </div>`).join('');
+// ---------- rules: per column, per section ----------
+const colLabel = c => c === '*' ? 'All columns' : prettyName(c);
+const secLabel = key => { if (key === '*') return 'every section'; const s = sections.find(x => x.node.jpath === key); return s ? s.node.label : key.replace(/^\$\.?/, '') || 'File'; };
+// the rows of a section that have their own value in a column
+function valuesIn(sec, col){
+  const out = [];
+  const walk = n => {
+    if (col === '*') out.push(...Object.values(n.fields)); else if (n.fields[col] !== undefined) out.push(n.fields[col]);
+    n.children.forEach(walk);
+  };
+  sections.filter(x => sec === '*' || x.node.jpath === sec).forEach(x => x.node.children.forEach(walk));
+  return out;
 }
-const rulesEl = document.getElementById('rules');
-rulesEl.addEventListener('input', e => {
-  const box = e.target.closest('.rule'); if (!box) return;
+const round = n => Math.abs(n) >= 100 ? Math.round(n) : +n.toFixed(2);
+// Built-in templates. Each one looks at the column's values and returns rules, or null if it doesn't fit.
+const TEMPLATES = [
+  { name: 'Warn when empty', make: () => [{ op:'is empty', val:'', color:'yellow', warn:true }] },
+  { name: 'Outliers (2 standard deviations)', make: v => {
+      const n = v.filter(x => typeof x === 'number'); if (n.length < 3) return null;
+      const m = n.reduce((a, b) => a + b, 0) / n.length, sd = Math.sqrt(n.reduce((a, b) => a + (b - m) ** 2, 0) / n.length);
+      if (!sd) return null;
+      return [{ op:'>', val:String(round(m + 2 * sd)), color:'red', warn:true }, { op:'<', val:String(round(m - 2 * sd)), color:'blue', warn:true }];
+  } },
+  { name: 'Top and bottom 25%', make: v => {
+      const n = v.filter(x => typeof x === 'number').sort((a, b) => a - b); if (n.length < 4) return null;
+      const q = p => n[Math.min(n.length - 1, Math.floor(p * (n.length - 1)))];
+      return [{ op:'>=', val:String(q(0.75)), color:'orange', warn:false }, { op:'<=', val:String(q(0.25)), color:'blue', warn:false }];
+  } },
+  { name: 'File size bands', make: (v, col) => isBytesCol(col) && v.some(x => typeof x === 'number') ? [
+      { op:'>=', val:'1GB', color:'purple', warn:true }, { op:'>=', val:'100MB', color:'red', warn:false },
+      { op:'>=', val:'10MB', color:'orange', warn:false }, { op:'>=', val:'1MB', color:'yellow', warn:false }, { op:'<', val:'1MB', color:'green', warn:false }] : null },
+  { name: 'Rarity colors', make: v => {
+      const words = { legendary:'purple', epic:'orange', rare:'blue', uncommon:'green', common:'gray' };
+      const seen = [...new Set(v.filter(x => typeof x === 'string').map(x => x.toLowerCase()))].filter(x => words[x]);
+      if (!seen.length) return null;
+      return Object.keys(words).filter(w => seen.includes(w)).map(w => ({ op:'=', val: v.find(x => typeof x === 'string' && x.toLowerCase() === w), color: words[w], warn:false }));
+  } },
+  { name: 'A color for each value', make: v => {
+      const d = [...new Set(v.filter(x => typeof x === 'string' && x !== ''))];
+      if (d.length < 2 || d.length > COLORS.length) return null;
+      return d.map((x, i) => ({ op:'=', val:x, color: COLORS[i], warn:false }));
+  } },
+  { name: 'Gray out false', make: v => v.some(x => typeof x === 'boolean') ? [{ op:'=', val:'false', color:'gray', warn:false }] : null },
+];
+function myTemplates(){ try { const t = JSON.parse(localStorage.getItem('json-lens-templates')); return Array.isArray(t) ? t : []; } catch(e){ return []; } }
+function saveMyTemplates(t){ try { localStorage.setItem('json-lens-templates', JSON.stringify(t)); } catch(e){} }
+
+// the popover for one column's rules
+let pop = null;   // { el, sec, col, anchor }
+function closeRules(){ if (pop){ pop.el.remove(); pop = null; } }
+function openRules(sec, col, anchor){
+  closeRules();
+  const el = document.createElement('div');
+  el.className = 'pop'; el.setAttribute('role', 'dialog');
+  document.body.appendChild(el);
+  pop = { el, sec, col, anchor };
+  drawPop();
+  placePop();
+  const first = el.querySelector('select, input, button'); if (first) first.focus();
+}
+function placePop(){
+  if (!pop) return;
+  const a = (pop.anchor && pop.anchor.isConnected ? pop.anchor : document.querySelector(`[data-rules="${CSS.escape(pop.sec)}"][data-rcol="${CSS.escape(pop.col)}"]`) || document.getElementById('ruleSummary')).getBoundingClientRect();
+  const w = pop.el.offsetWidth, h = pop.el.offsetHeight;
+  let x = Math.min(a.left, innerWidth - w - 8), y = a.bottom + 6;
+  if (y + h > innerHeight - 8) y = Math.max(8, a.top - h - 6);
+  pop.el.style.left = Math.max(8, x) + 'px'; pop.el.style.top = y + 'px';
+}
+function drawPop(msg){
+  if (!pop) return;
+  const { el, sec, col } = pop;
+  const rs = rules.map((r, i) => ({ r, i })).filter(x => x.r.section === sec && x.r.col === col);
+  const vals = valuesIn(sec, col);
+  const fits = TEMPLATES.map((t, i) => ({ t, i, out: t.make(vals, col) })).filter(x => x.out);
+  const mine = myTemplates();
+  el.setAttribute('aria-label', `Rules for ${colLabel(col)} in ${secLabel(sec)}`);
+  el.innerHTML = `
+    <div class="pop-h"><b>${esc(colLabel(col))}</b><span>in ${esc(secLabel(sec))}</span><button class="x" data-act="close" aria-label="Close">✕</button></div>
+    ${col === '*' ? `<p class="hint" style="margin:0 0 8px">These apply to every cell ${sec === '*' ? 'in the file' : 'in this section'}. A column's own rules are checked first${sec === '*' ? ', then section rules' : ''}.</p>` : ''}
+    <select class="tpl" aria-label="Use a template">
+      <option value="">Use a template…</option>
+      <optgroup label="Fits this column">${fits.map(x => `<option value="b${x.i}">${esc(x.t.name)}</option>`).join('')}</optgroup>
+      ${mine.length ? `<optgroup label="My templates">${mine.map((t, i) => `<option value="m${i}">${esc(t.name)}</option>`).join('')}</optgroup>` : ''}
+    </select>
+    ${rs.length ? '' : `<p class="hint" style="margin:0 0 8px">No rules ${col === '*' ? 'here' : 'on this column'} yet.</p>`}
+    ${rs.map(({ r, i }) => `
+      <div class="prule" data-i="${i}">
+        <select data-k="op" aria-label="Condition">${OPS.map(o => `<option${o === r.op ? ' selected' : ''}>${o}</option>`).join('')}</select>
+        <input type="text" data-k="val" value="${esc(r.val)}" aria-label="Value"${r.op === 'is empty' ? ' disabled' : ''}>
+        <select data-k="color" aria-label="Color" class="c-${r.color}">${COLORS.map(c => `<option class="c-${c}"${c === r.color ? ' selected' : ''}>${c}</option>`).join('')}</select>
+        <div class="full"><label><input type="checkbox" data-k="warn"${r.warn ? ' checked' : ''}> Warn</label><button class="del" data-act="del" data-i="${i}" aria-label="Delete rule">Delete</button></div>
+      </div>`).join('')}
+    <div class="pop-row">
+      <button data-act="add">+ Add rule</button>
+      <button data-act="load">Load file</button>
+      <button data-act="copy"${rs.length ? '' : ' disabled'}>Copy</button>
+      <button data-act="save"${rs.length ? '' : ' disabled'}>Download</button>
+      <button data-act="tpl"${rs.length ? '' : ' disabled'}>Save as template</button>
+    </div>
+    ${mine.length ? `<details class="help"><summary>My templates</summary>${mine.map((t, i) => `<div class="pop-row" style="align-items:center"><span style="flex:1">${esc(t.name)} <span class="hint">(${t.rules.length})</span></span><button data-act="deltpl" data-t="${i}">Delete</button></div>`).join('')}</details>` : ''}
+    <p class="hint msg" aria-live="polite">${msg ? esc(msg) : ''}</p>`;
+}
+function rulesChanged(msg){ saveRules(); refresh(); renderRules(); drawPop(msg); placePop(); }
+function replaceColumnRules(sec, col, list){
+  rules = rules.filter(r => !(r.section === sec && r.col === col));
+  // keep the column's rules together, in the order given
+  rules.push(...list.map(r => ({ section: sec, col, ...cleanRule(r) })));
+}
+document.addEventListener('input', e => {
+  if (!pop || !pop.el.contains(e.target)) return;
+  if (e.target.classList.contains('tpl')){
+    const v = e.target.value; if (!v) return;
+    const vals = valuesIn(pop.sec, pop.col);
+    const t = v[0] === 'b' ? TEMPLATES[+v.slice(1)] : myTemplates()[+v.slice(1)];
+    const list = v[0] === 'b' ? t.make(vals, pop.col) : t.rules;
+    const had = rulesOf(pop.sec, pop.col).length;
+    replaceColumnRules(pop.sec, pop.col, list);
+    rulesChanged(`Used "${t.name}"${had ? `, replacing ${had} rule${had === 1 ? '' : 's'}` : ''}.`);
+    return;
+  }
+  const box = e.target.closest('.prule'); if (!box) return;
   const r = rules[+box.dataset.i], k = e.target.dataset.k;
   r[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (k === 'color') e.target.className = 'c-' + r.color;
   if (k === 'op') box.querySelector('[data-k=val]').disabled = r.op === 'is empty';
-  saveRules(); refresh();
+  saveRules(); refresh(); renderRules();
 });
-rulesEl.addEventListener('click', e => {
-  const d = e.target.dataset.del; if (d === undefined) return;
-  rules.splice(+d, 1); saveRules(); renderRules(); refresh();
+let ruleFileTarget = null;   // null: whole file, otherwise { sec, col }
+document.addEventListener('click', async e => {
+  if (!pop) return;
+  if (!pop.el.contains(e.target)){
+    // clicks on the side summary and header buttons open their own popover
+    if (!e.target.closest('[data-rules]') && !e.target.closest('.sum-col')) closeRules();
+    return;
+  }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const { sec, col } = pop, act = b.dataset.act;
+  if (act === 'close') closeRules();
+  else if (act === 'add'){
+    const n = rulesOf(sec, col);
+    const insertAt = n.length ? rules.lastIndexOf(n[n.length - 1]) + 1 : rules.length;
+    rules.splice(insertAt, 0, { section: sec, col, op: col === '*' ? 'is empty' : columnTypes[col] === 'number' ? '>' : '=', val: '', color: col === '*' ? 'yellow' : 'red', warn: false });
+    rulesChanged();
+    const inputs = pop.el.querySelectorAll('.prule [data-k=val]'); if (inputs.length) inputs[inputs.length - 1].focus();
+  }
+  else if (act === 'del'){ rules.splice(+b.dataset.i, 1); rulesChanged(); }
+  else if (act === 'load'){ ruleFileTarget = { sec, col }; document.getElementById('ruleFile').click(); }
+  else if (act === 'copy'){
+    const text = JSON.stringify({ rules: rulesOf(sec, col).map(cleanRule) }, null, 2);
+    try { await navigator.clipboard.writeText(text); drawPop('Copied. Paste it into a .json file to load it on another column.'); } catch (err){ drawPop('Copy failed.'); }
+  }
+  else if (act === 'save'){
+    const ok = await saveFile(`${col === '*' ? (sec === '*' ? 'all' : secLabel(sec).toLowerCase()) : col}.rules.json`, JSON.stringify({ rules: rulesOf(sec, col).map(cleanRule) }, null, 2) + '\n');
+    drawPop(ok ? 'Saved.' : 'Not saved.');
+  }
+  else if (act === 'tpl'){
+    if (pop.el.querySelector('.savetpl')) return;
+    const row = document.createElement('div'); row.className = 'savetpl';
+    row.innerHTML = `<input type="text" aria-label="Template name" value="${esc(colLabel(col))} rules"><button data-act="tplok" class="primary">Save</button>`;
+    b.closest('.pop-row').after(row); row.querySelector('input').select(); row.querySelector('input').focus();
+  }
+  else if (act === 'tplok'){
+    const name = pop.el.querySelector('.savetpl input').value.trim(); if (!name) return;
+    const t = myTemplates().filter(x => x.name !== name);
+    t.push({ name, rules: rulesOf(sec, col).map(cleanRule) }); saveMyTemplates(t);
+    drawPop(`Saved "${name}". It's under My templates on every column.`);
+  }
+  else if (act === 'deltpl'){ const t = myTemplates(); const [gone] = t.splice(+b.dataset.t, 1); saveMyTemplates(t); drawPop(`Deleted "${gone.name}".`); }
 });
-document.getElementById('addRule').onclick = () => {
-  rules.push({ col: allColumns[0] || 'value', op: '>', val: '', color: 'red', warn: false });
-  saveRules(); renderRules();
+document.addEventListener('keydown', e => {
+  if (!pop) return;
+  if (e.key === 'Escape'){ e.preventDefault(); closeRules(); return; }
+  if (e.key === 'Enter' && e.target.closest && e.target.closest('.savetpl')){ e.preventDefault(); pop.el.querySelector('[data-act=tplok]').click(); }
+});
+window.addEventListener('resize', placePop);
+// follow the header while the table scrolls; the header row is pinned, so it usually stays put
+document.getElementById('tableWrap').addEventListener('scroll', () => { if (pop) placePop(); });
+
+// loading a rules file: on one column, or for the whole file
+function readRulesFile(text){
+  const j = JSON.parse(text);
+  const list = Array.isArray(j) ? j : j && Array.isArray(j.rules) ? j.rules : null;
+  if (!list) throw new Error('Expected {"rules": [...]} or a list of rules.');
+  return list.filter(r => r && typeof r === 'object');
+}
+document.getElementById('ruleFile').onchange = e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const target = ruleFileTarget; ruleFileTarget = null;
+  const fr = new FileReader();
+  fr.onload = () => {
+    let list;
+    try { list = readRulesFile(fr.result); }
+    catch (err){ const m = 'Could not read ' + f.name + ': ' + err.message; if (target && pop) drawPop(m); else document.getElementById('sideMsg').textContent = m; return; }
+    if (target){
+      replaceColumnRules(target.sec, target.col, list);
+      if (!pop) openRules(target.sec, target.col);
+      rulesChanged(`Loaded ${list.length} rule${list.length === 1 ? '' : 's'} from ${f.name}.`);
+      return;
+    }
+    // whole-file rules name their column, and usually their section; no section means every section with that column
+    let added = 0;
+    const touched = new Set();
+    for (const r of list){
+      if (typeof r.col !== 'string') continue;
+      const secs = r.section ? [r.section] : r.col === '*' ? ['*'] : sections.filter(s => s.cols.includes(r.col)).map(s => s.node.jpath);
+      for (const sec of secs){
+        const key = sec + '|' + r.col;
+        if (!touched.has(key)){ rules = rules.filter(x => !(x.section === sec && x.col === r.col)); touched.add(key); }
+        rules.push({ section: sec, col: r.col, ...cleanRule(r) }); added++;
+      }
+    }
+    saveRules(); refresh(); renderRules();
+    document.getElementById('sideMsg').textContent = `Loaded ${added} rule${added === 1 ? '' : 's'} on ${touched.size} column${touched.size === 1 ? '' : 's'} from ${f.name}.`;
+  };
+  fr.readAsText(f);
 };
-document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); saveRules(); renderRules(); refresh(); };
-document.getElementById('exportRules').onclick = async e => {
-  const btn = e.currentTarget;
-  try { await navigator.clipboard.writeText(JSON.stringify({ rules }, null, 2)); btn.textContent = 'Copied'; }
-  catch (err){ btn.textContent = 'Copy failed'; }
-  setTimeout(() => { btn.textContent = 'Copy rules'; }, 1500);
+
+// side panel: every rule in the file, grouped by section and column
+function renderRules(){
+  const el = document.getElementById('ruleSummary');
+  const groups = new Map();
+  for (const r of rules){
+    if (!groups.has(r.section)) groups.set(r.section, new Map());
+    const g = groups.get(r.section); if (!g.has(r.col)) g.set(r.col, []); g.get(r.col).push(r);
+  }
+  const here = new Set(sections.map(s => s.node.jpath));
+  const order = [...(groups.has('*') ? ['*'] : []), ...sections.map(s => s.node.jpath).filter(k => groups.has(k)), ...[...groups.keys()].filter(k => k !== '*' && !here.has(k))];
+  el.innerHTML = order.length ? order.map(sec => {
+    const g = groups.get(sec);
+    const live = here.has(sec) || sec === '*';
+    return `<div class="sum-sec">${sec === '*' ? 'Every section' : esc(secLabel(sec))}${live ? '' : ' <span class="hint">(not in this file)</span>'}</div>` +
+      [...g.entries()].sort((a, b) => (a[0] === '*' ? -1 : 0) - (b[0] === '*' ? -1 : 0)).map(([col, rs]) => `<button class="sum-col" data-ssec="${esc(sec)}" data-scol="${esc(col)}"${live ? '' : ' disabled'}>
+        <span class="dots">${[...new Set(rs.map(r => r.color))].map(c => `<span class="dot ${c}"></span>`).join('')}</span>
+        ${esc(colLabel(col))}<span class="n">${rs.length} rule${rs.length === 1 ? '' : 's'}${rs.some(r => r.warn) ? ' · warns' : ''}</span></button>`).join('');
+  }).join('') : '<p class="hint">No rules yet.</p>';
+  if (pop) drawPop();
+}
+document.getElementById('ruleSummary').addEventListener('click', e => {
+  const b = e.target.closest('.sum-col'); if (!b || b.disabled) return;
+  openRules(b.dataset.ssec, b.dataset.scol, b);
+});
+document.getElementById('fileRules').onclick = e => openRules('*', '*', e.currentTarget);
+document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); saveRules(); refresh(); renderRules(); document.getElementById('sideMsg').textContent = 'Rules reset to the defaults.'; };
+document.getElementById('loadAllRules').onclick = () => { ruleFileTarget = null; document.getElementById('ruleFile').click(); };
+const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })) }, null, 2) + '\n';
+document.getElementById('copyAllRules').onclick = async () => {
+  try { await navigator.clipboard.writeText(allRulesText()); document.getElementById('sideMsg').textContent = 'Copied all rules.'; }
+  catch (err){ document.getElementById('sideMsg').textContent = 'Copy failed.'; }
+};
+document.getElementById('saveAllRules').onclick = async () => {
+  const base = (currentName || 'data').replace(/\.json$/i, '');
+  const ok = await saveFile(base + '.lens.json', allRulesText());
+  document.getElementById('sideMsg').textContent = ok ? `Saved ${base}.lens.json.` : 'Not saved.';
 };
 
 // ---------- table events ----------
 document.getElementById('tableWrap').addEventListener('click', e => {
   const reset = e.target.closest('[data-reset]');
   if (reset){ delete sorts[reset.dataset.reset]; render(); return; }
+  const rb0 = e.target.closest('[data-rules]');
+  if (rb0){ e.stopPropagation(); openRules(rb0.dataset.rules, rb0.dataset.rcol, rb0); return; }
   const sec = e.target.closest('.sectitle');
   if (sec){ const p = sec.dataset.sec; collapsedSections.has(p) ? collapsedSections.delete(p) : collapsedSections.add(p); render(); return; }
+  const rbtn = e.target.closest('[data-rules]');
+  if (rbtn){ e.stopPropagation(); openRules(rbtn.dataset.rules, rbtn.dataset.rcol, rbtn); return; }
   const th = e.target.closest('[data-sort]');
   if (th){
     if (e.target.closest('input')) return;
@@ -874,8 +1160,8 @@ function renameKey(secPath, from, to){
   if (selCell && selCell.col === from && inSec(selCell.path)) selCell.col = to;
   // rules follow the column unless another section still uses the old name
   model();
-  if (!allColumns.includes(from)){ rules.forEach(r => { if (r.col === from) r.col = to; }); saveRules(); }
-  renderRules(); refresh(); updateStatus();
+  rules.forEach(r => { if (r.section === sec.jpath && r.col === from) r.col = to; }); saveRules();
+  refresh(); renderRules(); updateStatus();
 }
 function startHeaderEdit(th, secPath, col){
   const sec = sections.find(x => x.node.path === secPath);
@@ -1022,9 +1308,7 @@ document.getElementById('copyBtn').onclick = async e => {
 // On claude.ai the page runs in a frame that blocks plain downloads, so it asks the host to save.
 // Opened from disk, there's no host and a normal download link works.
 const hostDownloads = window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
-document.getElementById('saveBtn').onclick = async e => {
-  const btn = e.currentTarget, filename = currentName || 'data.json', text = jsonText();
-  const at = undoStack.length;
+async function saveFile(filename, text){
   const dl = await hostDownloads;
   try {
     if (dl) await dl.save({ filename, data: text });
@@ -1033,11 +1317,13 @@ document.getElementById('saveBtn').onclick = async e => {
       a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
       a.download = filename; a.click();
     }
-    savedAt = at; updateStatus();
-  } catch (err){
-    btn.textContent = 'Not saved';
-    setTimeout(() => { btn.textContent = 'Download JSON'; }, 1500);
-  }
+    return true;
+  } catch (err){ return false; }
+}
+document.getElementById('saveBtn').onclick = async e => {
+  const btn = e.currentTarget, at = undoStack.length;
+  if (await saveFile(currentName || 'data.json', jsonText())){ savedAt = at; updateStatus(); }
+  else { btn.textContent = 'Not saved'; setTimeout(() => { btn.textContent = 'Download JSON'; }, 1500); }
 };
 window.addEventListener('beforeunload', e => { if (undoStack.length !== savedAt){ e.preventDefault(); e.returnValue = ''; } });
 
