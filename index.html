@@ -103,6 +103,11 @@ button:disabled{opacity:.45;cursor:default}
 .colorpick{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;left:0;bottom:0}
 .grid.flat .row .icon,.grid.flat .row .tog{display:none}
 .rownum{color:var(--dim);font-variant-numeric:tabular-nums}
+.colghost{position:fixed;z-index:70;pointer-events:none;padding:4px 10px;border-radius:6px;background:var(--accent);color:#fff;font-size:13px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.colline{position:fixed;z-index:69;width:3px;border-radius:2px;background:var(--accent);pointer-events:none}
+.colmoving{opacity:.45}body.colmove,body.colmove *{cursor:grabbing!important;user-select:none}
+.row.head [data-sort]:not([data-col="__label"]){cursor:grab}
+.resetcols{margin-left:6px;padding:1px 8px;font-size:12px}
 .apath{display:inline-flex;align-items:center;gap:5px}.ficon{width:12px;height:12px;flex:none;color:var(--dim)}
 .badit{color:var(--red);text-decoration:underline wavy var(--red);text-underline-offset:4px}
 .sep{color:var(--faint)}
@@ -426,6 +431,13 @@ const refOf = (sec, col) => { const t = refs.find(x => x.section === sec && x.co
 const DEFAULT_CHARTS = [{ section:'$.characters', col:'hp', type:'bar' }, { section:'$.characters', col:'attack', type:'scatter', vs:'defense' }, { section:'$.worlds', col:'goldReward', type:'column', vs:'difficulty' }];
 let charts = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-charts-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_CHARTS.map(t => ({...t})); })();
 // Pins: a folder row shown as its own section at the top. Stored by row names from its section down.
+// Column order per section, for the view only. The file keeps its own key order.
+let colOrders = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-cols-v1')); if (Array.isArray(t)) return t; } catch(e){} return []; })();
+function orderCols(secKey, cols){
+  const o = colOrders.find(x => x.section === secKey); if (!o) return cols;
+  const at = c => { const i = o.order.indexOf(c); return i < 0 ? 1e6 + cols.indexOf(c) : i; };
+  return [...cols].sort((a, b) => at(a) - at(b));
+}
 let pins = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-pins-v1')); if (Array.isArray(t)) return t; } catch(e){} return []; })();
 const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.2 1.8l4 4-1.4.6-2.4 2.4.3 3.1-1.3 1.3-2.6-2.6-3.6 3.6-.9-.9 3.6-3.6-2.6-2.6 1.3-1.3 3.1.3 2.4-2.4z" fill="currentColor"/></svg>';
 function pinViews(){
@@ -435,7 +447,7 @@ function pinViews(){
     let n = owner.node; const names = [];
     for (const name of p.path){ n = n.children.find(k => k.label === name && k.children.length); if (!n) return; names.push(n.label + (n.flatKey ? ' › ' + prettyName(n.flatKey) : '')); }
     if (n === owner.node) return;
-    out.push({ node: n, cols: n.children.reduce((cols, c) => collectColumns(c, cols), []), key: p.section, ckey: 'pin:' + p.section + '/' + p.path.join('/'), pinTitle: names.join(' › '), pinIdx: i, pinned: true });
+    out.push({ node: n, cols: orderCols(p.section, n.children.reduce((cols, c) => collectColumns(c, cols), [])), key: p.section, ckey: 'pin:' + p.section + '/' + p.path.join('/'), pinTitle: names.join(' › '), pinIdx: i, pinned: true });
   });
   return out;
 }
@@ -444,7 +456,7 @@ let pinnedSet = new Set();
 const chartOn = (sec, col) => charts.some(x => x.section === sec && x.col === col && !x.hidden);
 const totalOf = (sec, col) => { const t = totals.find(x => x.section === sec && x.col === col); return t ? t.mode : null; };
 function saveRules(){
-  try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); localStorage.setItem('json-lens-refs-v1', JSON.stringify(refs)); localStorage.setItem('json-lens-charts-v1', JSON.stringify(charts)); localStorage.setItem('json-lens-pins-v1', JSON.stringify(pins)); } catch(e){}
+  try { localStorage.setItem('json-lens-rules-v3', JSON.stringify(rules)); localStorage.setItem('json-lens-totals-v1', JSON.stringify(totals)); localStorage.setItem('json-lens-refs-v1', JSON.stringify(refs)); localStorage.setItem('json-lens-charts-v1', JSON.stringify(charts)); localStorage.setItem('json-lens-pins-v1', JSON.stringify(pins)); localStorage.setItem('json-lens-cols-v1', JSON.stringify(colOrders)); } catch(e){}
 }
 const rulesOf = (sec, col) => rules.filter(r => r.section === sec && r.col === col);
 // "*" as a column means every column in the section; "*" as a section means every section in the file
@@ -722,7 +734,7 @@ function sectionHtml(s){
     : '';
   const rk = s.key || node.jpath;
   const title = s.pinned ? `<button class="pinbtn on pinmark" data-unpin="${s.pinIdx}" aria-pressed="true" title="Unpin and show these rows back in ${esc(secLabel(s.key))}" aria-label="Unpin ${esc(s.pinTitle)}">${PIN}</button><h2>${esc(s.pinTitle)}</h2>` : `<h2>${esc(node.label)}</h2>`;
-  const unpin = s.pinned ? '' : secRulesBtn(rk);
+  const unpin = (s.pinned ? '' : secRulesBtn(rk)) + (colOrders.some(x => x.section === rk) ? `<button class="resetcols" data-resetcols="${esc(rk)}" title="Put the columns back in the file's order">Reset columns</button>` : '');
   const own = s.pinned || node === root ? [] : Object.entries(node.fields);
   const kv = own.length ? '<div class="kv seckv">' + own.map(([k, v]) => `<span>${esc(prettyName(k))}<b>${v === null ? '<i class="nullv">null</i>' : isHexColor(v) ? `<span class="hexc"><i class="swatch" style="background:${esc(v)}"></i>${esc(v)}</span>` : esc(fmtCell(v, k))}</b></span>`).join('') + '</div>' : '';
   let html = `<div class="section${s.pinned ? ' pinned' : ''}"><div class="sectitle" data-sec="${esc(node.path)}" data-jpath="${esc(node.jpath)}"><span class="tog${closed ? '' : ' open'}">${CHEV}</span>${title}<span class="count">${node.children.length}</span>${warn}${unpin}${note}</div>${closed ? '' : kv}`;
@@ -988,7 +1000,7 @@ function model(){
       t.children.push({ label: k, path: 'kv:' + t.jpath + '.' + k, jpath: `${t.jpath}.${k}`, parent: t, pos: t.children.length + 1, value: v, fields: { value: v }, fieldSrc: { value: [t.src, k] }, children: [], childArr: null, labKey: null, src: t.src, keyRow: true });
     t.fields = {};
   }
-  sections = tops.map(node => ({ node, cols: node.children.reduce((cols, c) => collectColumns(c, cols), []) }));
+  sections = tops.map(node => ({ node, cols: orderCols(node.jpath, node.children.reduce((cols, c) => collectColumns(c, cols), [])) }));
   allColumns = [...new Set(sections.flatMap(s => s.cols))];
   columnTypes = {};
   // a column's type is the most common type in it, so one number saved as text doesn't turn it into a text column.
@@ -1288,7 +1300,7 @@ document.getElementById('ruleFile').onchange = e => {
   fr.readAsText(f);
 };
 // a rules file: named *.tunebook.json, or an object holding only Tunebook's own keys
-const RULE_KEYS = ['rules', 'folders', 'references', 'charts', 'pins'];
+const RULE_KEYS = ['rules', 'folders', 'references', 'charts', 'pins', 'columns'];
 function isRulesFile(name, text){
   if (/\.tunebook\.json$/i.test(name)) return true;
   try { const j = JSON.parse(text); return !!j && !Array.isArray(j) && typeof j === 'object' && Array.isArray(j.rules) && Object.keys(j).every(k => RULE_KEYS.includes(k)); } catch(e){ return false; }
@@ -1319,6 +1331,8 @@ function applyRulesText(text, fileName){
     try { const j = JSON.parse(fr.result); if (j && Array.isArray(j.charts)) ch = j.charts.filter(t => t && typeof t.col === 'string' && typeof t.section === 'string'); } catch(e){}
     charts = ch;
     try { const j = JSON.parse(fr.result); pins = j && Array.isArray(j.pins) ? j.pins.filter(t => t && typeof t.section === 'string' && Array.isArray(t.path)) : []; } catch(e){}
+    try { const j = JSON.parse(fr.result); colOrders = j && Array.isArray(j.columns) ? j.columns.filter(t => t && typeof t.section === 'string' && Array.isArray(t.order)) : []; } catch(e){}
+    model();
     saveRules(); refresh(); renderRules();
     document.getElementById('sideMsg').textContent = `Loaded ${next.length} rule${next.length === 1 ? '' : 's'} from ${f.name}.`;
   }
@@ -1367,7 +1381,7 @@ document.getElementById('fileRules').onclick = e => openRules('*', '*', e.curren
     armed = 0; btn.textContent = 'Forget saved settings'; btn.classList.remove('danger');
     try { Object.keys(localStorage).filter(k => k.startsWith('json-lens-')).forEach(k => localStorage.removeItem(k)); } catch(e){}
     // back to how a fresh browser starts; nothing is written until you change something
-    rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); charts = DEFAULT_CHARTS.map(t => ({...t})); pins = [];
+    rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); charts = DEFAULT_CHARTS.map(t => ({...t})); pins = []; colOrders = []; if (root) model();
     theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; setTheme(theme);
     refresh(); renderRules();
     document.getElementById('sideMsg').textContent = 'Forgot everything saved in this browser. Settings are back to how a new visit starts. Your open file is untouched.';
@@ -1375,7 +1389,7 @@ document.getElementById('fileRules').onclick = e => openRules('*', '*', e.curren
 }
 document.getElementById('resetRules').onclick = () => { rules = DEFAULT_RULES.map(r => ({...r})); totals = DEFAULT_TOTALS.map(t => ({...t})); refs = DEFAULT_REFS.map(t => ({...t})); charts = DEFAULT_CHARTS.map(t => ({...t})); saveRules(); refresh(); renderRules(); document.getElementById('sideMsg').textContent = 'Rules reset to the defaults.'; };
 document.getElementById('loadAllRules').onclick = () => document.getElementById('ruleFile').click();
-const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals, references: refs, charts, pins }, null, 2) + '\n';
+const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals, references: refs, charts, pins, columns: colOrders }, null, 2) + '\n';
 document.getElementById('saveAllRules').onclick = async () => {
   const base = (currentName || 'data').replace(/\.json$/i, '');
   const ok = await saveFile(base + '.tunebook.json', allRulesText());
@@ -1409,13 +1423,15 @@ document.getElementById('tableWrap').addEventListener('click', e => {
   if (e.target.closest('.footsel')) return;
   const rb0 = e.target.closest('[data-rules]');
   if (rb0){ e.stopPropagation(); openRules(rb0.dataset.rules, rb0.dataset.rcol, rb0); return; }
+  const rc = e.target.closest('[data-resetcols]');
+  if (rc){ colOrders = colOrders.filter(x => x.section !== rc.dataset.resetcols); saveRules(); model(); refresh(); return; }
   const sec = e.target.closest('.sectitle');
   if (sec){ const p = sec.dataset.sec; collapsedSections.has(p) ? collapsedSections.delete(p) : collapsedSections.add(p); render(); return; }
   const rbtn = e.target.closest('[data-rules]');
   if (rbtn){ e.stopPropagation(); openRules(rbtn.dataset.rules, rbtn.dataset.rcol, rbtn); return; }
   const th = e.target.closest('[data-sort]');
   if (th){
-    if (e.target.closest('input')) return;
+    if (e.target.closest('input') || Date.now() - colDragEnded < 300) return;
     const p = th.dataset.sort, c = th.dataset.col;
     clearTimeout(sortTimer);
     if (e.detail >= 2){ if (c !== '__label') startHeaderEdit(th, p, c); return; }
@@ -1616,6 +1632,49 @@ function clearDropMarks(){
   wrapEl.classList.remove('dragging');
 }
 function sortedList(arr){ const sec = sectionOf(byPathArr(arr)); return sec && sorts[sec.path] && sorts[sec.path].col; }
+// Drag a column header sideways to move the column. View only: the file keeps its key order.
+let colDrag = null, colDragEnded = 0;
+wrapEl.addEventListener('pointerdown', e => {
+  const th = e.target.closest('.row.head [data-sort]');
+  if (!th || e.button !== 0 || th.dataset.col === '__label' || e.target.closest('button, input')) return;
+  const secEl = th.closest('.section'), title = secEl && secEl.querySelector('.sectitle');
+  const s = [...sections, ...pinViews()].find(x => x.node.path === th.dataset.sort);
+  if (!s) return;
+  colDrag = { th, s, key: s.key || s.node.jpath, col: th.dataset.col, x: e.clientX, y: e.clientY, on: false };
+});
+window.addEventListener('pointermove', e => {
+  if (!colDrag) return;
+  if (!colDrag.on){
+    if (Math.abs(e.clientX - colDrag.x) < 6) return;
+    colDrag.on = true; clearTimeout(sortTimer);
+    colDrag.ghost = Object.assign(document.createElement('div'), { className: 'colghost', textContent: colDrag.th.textContent.replace(/[▲▼◧]/g, '').trim() });
+    colDrag.line = Object.assign(document.createElement('div'), { className: 'colline' });
+    document.body.append(colDrag.ghost, colDrag.line);
+    colDrag.th.classList.add('colmoving'); document.body.classList.add('colmove');
+  }
+  colDrag.ghost.style.left = (e.clientX + 10) + 'px'; colDrag.ghost.style.top = (e.clientY - 12) + 'px';
+  // drop before the first header whose middle is right of the pointer
+  const heads = [...colDrag.th.parentElement.querySelectorAll('[data-sort]')].filter(h => h.dataset.col !== '__label');
+  let before = null;
+  for (const h of heads){ const r = h.getBoundingClientRect(); if (e.clientX < r.left + r.width / 2){ before = h; break; } }
+  colDrag.before = before ? before.dataset.col : null;
+  const grid = colDrag.th.closest('.grid').getBoundingClientRect(), wrap = wrapEl.getBoundingClientRect();
+  const x = before ? before.getBoundingClientRect().left : heads[heads.length - 1].getBoundingClientRect().right;
+  Object.assign(colDrag.line.style, { left: (x - 1) + 'px', top: Math.max(grid.top, wrap.top) + 'px', height: (Math.min(grid.bottom, wrap.bottom) - Math.max(grid.top, wrap.top)) + 'px' });
+});
+window.addEventListener('pointerup', () => {
+  if (!colDrag) return;
+  const d = colDrag; colDrag = null;
+  if (!d.on) return;
+  d.ghost.remove(); d.line.remove(); d.th.classList.remove('colmoving'); document.body.classList.remove('colmove');
+  colDragEnded = Date.now();
+  const order = d.s.cols.filter(c => c !== d.col);
+  const i = d.before === null ? order.length : order.indexOf(d.before);
+  order.splice(i < 0 ? order.length : i, 0, d.col);
+  if (order.join('\u0000') === d.s.cols.join('\u0000')) return render();
+  colOrders = colOrders.filter(x => x.section !== d.key); colOrders.push({ section: d.key, order });
+  saveRules(); model(); refresh();
+});
 wrapEl.addEventListener('pointerdown', e => {
   const g = e.target.closest('[data-drag]'); if (!g || e.button !== 0) return;
   const node = byPath.get(g.dataset.drag); if (!node) return;
@@ -1731,6 +1790,7 @@ function renameKey(secPath, from, to){
   totals.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; });
   refs.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; });
   charts.forEach(t => { if (t.section === sec.jpath && t.col === from) t.col = to; if (t.section === sec.jpath && t.vs === from) t.vs = to; });
+  colOrders.forEach(t => { if (t.section === sec.jpath) t.order = t.order.map(c => c === from ? to : c); });
   saveRules();
   refresh(); renderRules(); updateStatus();
 }
