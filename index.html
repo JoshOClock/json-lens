@@ -39,7 +39,9 @@ button:disabled{opacity:.45;cursor:default}
 .bar label{color:var(--dim);display:flex;gap:6px;align-items:center}
 .main{flex:1;display:flex;min-height:0;flex-wrap:wrap}
 .views{flex:999 1 560px;min-width:0;height:100%;position:relative}
-.tablewrap,.jsonview{position:absolute;inset:0;overflow:auto;padding-bottom:40px;transition:opacity .18s}
+.tablewrap,.jsonview{position:absolute;inset:0;overflow:auto;transition:opacity .18s}
+/* room after the last section; padding on the scroller itself would lift pinned footers off the bottom edge */
+.tablewrap .section:last-child{margin-bottom:48px}
 .jsonview{margin:0;padding:16px 20px 60px;font:13px/22px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--code-ink);background:var(--code-bg);white-space:pre;tab-size:2}
 .views.raw .tablewrap,.views:not(.raw) .jsonview{opacity:0;pointer-events:none;visibility:hidden}
 .jk{color:var(--info-ink)}.j-s{color:var(--j-s)}.j-n{color:var(--j-n)}.j-b{color:var(--j-b)}.j-null{color:var(--j-null)}
@@ -76,6 +78,13 @@ button:disabled{opacity:.45;cursor:default}
 .cell.num{text-align:right;font-variant-numeric:tabular-nums}
 .cell.rolled{font-style:italic;color:var(--dim)}
 .cell .mark{font-style:normal;font-size:11px;color:var(--faint);margin-right:2px}
+.row.foot{position:sticky;bottom:0;z-index:4;background:var(--title)}
+.foot .cell{border-top:1px solid var(--line);border-bottom:none;font-weight:600;color:var(--dim)}
+.foot .tot{all:unset;cursor:pointer;color:var(--text);font-variant-numeric:tabular-nums}
+.foot .tot:hover{text-decoration:underline}
+.foot .addtotal{padding:0 6px;height:20px;font-size:11px;color:var(--faint);background:transparent;border:1px dashed transparent}
+.foot .cell:hover .addtotal{border-color:var(--line);color:var(--text)}
+@media (pointer:coarse){ .foot .addtotal{border-color:var(--line)} }
 .pop .fold{display:flex;align-items:center;gap:8px;margin-bottom:10px;color:var(--dim)}
 .addcol{width:100%;margin:4px 0 2px;font-size:12px}
 @media (pointer:coarse), (max-width:700px){
@@ -235,7 +244,7 @@ button:disabled{opacity:.45;cursor:default}
       <p class="hint" id="sideMsg" aria-live="polite"></p>
       <details class="help">
         <summary>How to use</summary>
-        <p class="hint">In a number column's popover, "Folder rows show" fills folder rows with the sum, average or max of the rows inside, marked Σ, avg or max.</p>
+        <p class="hint">Each section has a Total row at the bottom. Tap Σ under a number column, or use Total in its popover, to show its sum, average, max or min. Folder rows show the same for the rows inside them.</p>
         <p class="hint">Rules run top to bottom. The first rule that matches a cell colors it. Rules with Warn checked add a count badge to the row and every folder above it.</p>
         <p class="hint">The Lens button switches between this table and the raw JSON underneath it, opening at the same spot in the file.</p>
         <p class="hint">Click a column header to sort that section. Sorting is view only: the file keeps its order, and each row shows its file position while sorted. Double-click a header to rename that field in every row of the section.</p>
@@ -306,8 +315,13 @@ function loadRules(){
 }
 // What folder rows show in a number column: nothing, or the sum, average or max of the rows inside.
 const DEFAULT_TOTALS = [{ section:'$.worlds', col:'goldReward', mode:'sum' }, { section:'$.worlds', col:'difficulty', mode:'max' }];
-const TOTAL_MODES = { sum: 'Sum', avg: 'Average', max: 'Max' };
-const TOTAL_MARK = { sum: 'Σ', avg: 'avg', max: 'max' };
+const TOTAL_MODES = { sum: 'Sum', avg: 'Average', max: 'Max', min: 'Min' };
+const TOTAL_MARK = { sum: 'Σ', avg: 'avg', max: 'max', min: 'min' };
+function summarize(nums, mode){
+  if (!nums.length) return undefined;
+  const sum = nums.reduce((a, b) => a + b, 0);
+  return mode === 'sum' ? sum : mode === 'avg' ? sum / nums.length : mode === 'max' ? Math.max(...nums) : Math.min(...nums);
+}
 let totals = (() => { try { const t = JSON.parse(localStorage.getItem('json-lens-totals-v1')); if (Array.isArray(t)) return t; } catch(e){} return DEFAULT_TOTALS.map(t => ({...t})); })();
 const totalOf = (sec, col) => { const t = totals.find(x => x.section === sec && x.col === col); return t ? t.mode : null; };
 function saveRules(){
@@ -394,7 +408,7 @@ function computeValues(node, cols, sec){
     const nums = node.children.map(ch => ch.vals[c]).filter(x => x && typeof x.v === 'number').map(x => x.v);
     if (!nums.length) continue;
     const sum = nums.reduce((a, b) => a + b, 0);
-    const v = mode === 'sum' ? sum : mode === 'avg' ? sum / nums.length : Math.max(...nums);
+    const v = summarize(nums, mode);
     node.vals[c] = { v, rolled: true, mode };
   }
 }
@@ -545,11 +559,24 @@ function sectionHtml(s){
     return '<div class="group" role="rowgroup">' + row + sortedChildren(nd, sort).map(c => walk(c, depth + 1)).join('') + '</div>';
   };
   html += sortedChildren(node, sort).map(c => walk(c, 0)).join('');
-  return html + '</div></div>';
+  return html + footHtml(s) + '</div></div>';
 }
 // section title 40px + column headers 30px, then 28px per folder level
 const TOUCH = matchMedia('(pointer:coarse), (max-width:700px)').matches;
 const STICK_TOP = TOUCH ? 76 : 70, ROW_H = 28;
+// The footer row: pinned to the bottom while its section is on screen, like the header at the top.
+function footHtml(s){
+  const sec = s.node.jpath;
+  const own = col => { const out = []; const walk = n => { if (!n.children.length && typeof n.fields[col] === 'number') out.push(n.fields[col]); n.children.forEach(walk); }; s.node.children.forEach(walk); return out; };
+  const cells = s.cols.map(c => {
+    const mode = totalOf(sec, c), num = columnTypes[c] === 'number';
+    if (!num) return '<div class="cell" role="cell"></div>';
+    if (!mode) return `<div class="cell num set" role="cell"><button class="addtotal" data-rules="${esc(sec)}" data-rcol="${esc(c)}" aria-label="Add a total for ${esc(prettyName(c))}" title="Add a total">Σ</button></div>`;
+    const v = summarize(own(c), mode);
+    return `<div class="cell num" role="cell" title="${TOTAL_MODES[mode]} of ${esc(prettyName(c))}"><button class="tot" data-rules="${esc(sec)}" data-rcol="${esc(c)}" aria-label="${TOTAL_MODES[mode]} of ${esc(prettyName(c))}, change">${v === undefined ? '' : `<span class="mark">${TOTAL_MARK[mode]}</span> ${esc(fmtCell(v, c))}`}</button></div>`;
+  }).join('');
+  return `<div class="row foot" role="row"><div class="cell handle" role="cell"></div><div class="cell" role="cell">Total</div>${cells}</div>`;
+}
 function rowHtml(node, depth, cols, sorted, odd, open){
   const hasKids = node.children.length > 0;
   const warn = node.warn ? `<span class="warn" title="${node.warn} warning(s)">${node.warn}</span>` : '';
@@ -749,8 +776,9 @@ function drawPop(msg){
       <option value="">Use a template…</option>
       <optgroup label="Fits this column">${fits.map(x => `<option value="b${x.i}">${esc(x.t.name)}</option>`).join('')}</optgroup>
     </select>
-    ${col !== '*' && sec !== '*' && columnTypes[col] === 'number' ? `<label class="fold">Folder rows show
-      <select data-fold aria-label="Folder rows show">${[['', 'Nothing'], ...Object.entries(TOTAL_MODES)].map(([k, v]) => `<option value="${k}"${(totalOf(sec, col) || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
+    ${col !== '*' && sec !== '*' && columnTypes[col] === 'number' ? `<label class="fold">Total
+      <select data-fold aria-label="Total for this column">${[['', 'None'], ...Object.entries(TOTAL_MODES)].map(([k, v]) => `<option value="${k}"${(totalOf(sec, col) || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <p class="hint" style="margin:-4px 0 10px">Shown in the section's footer, and on folder rows for the rows inside them.</p>` : ''}
     ${rs.length ? '' : `<p class="hint" style="margin:0 0 8px">No rules ${col === '*' ? 'here' : 'on this column'} yet.</p>`}
     ${rs.map(({ r, i }) => `
       <div class="prule" data-i="${i}">
@@ -873,7 +901,7 @@ function renderRules(){
     return `<div class="sum-sec">${sec === '*' ? 'Every section' : esc(secLabel(sec))}${live ? '' : ' <span class="hint">(not in this file)</span>'}</div>` +
       [...g.entries()].sort((a, b) => (a[0] === '*' ? -1 : 0) - (b[0] === '*' ? -1 : 0)).map(([col, rs]) => `<button class="sum-col" data-ssec="${esc(sec)}" data-scol="${esc(col)}"${live ? '' : ' disabled'}>
         <span class="dots">${[...new Set(rs.map(r => r.color))].map(c => `<span class="dot ${c}"></span>`).join('')}</span>
-        ${esc(colLabel(col))}<span class="n">${[rs.length ? `${rs.length} rule${rs.length === 1 ? '' : 's'}` : '', rs.some(r => r.warn) ? 'warns' : '', totalOf(sec, col) ? 'folders: ' + TOTAL_MODES[totalOf(sec, col)].toLowerCase() : ''].filter(Boolean).join(' · ')}</span></button>`).join('') +
+        ${esc(colLabel(col))}<span class="n">${[rs.length ? `${rs.length} rule${rs.length === 1 ? '' : 's'}` : '', rs.some(r => r.warn) ? 'warns' : '', totalOf(sec, col) ? 'total: ' + TOTAL_MODES[totalOf(sec, col)].toLowerCase() : ''].filter(Boolean).join(' · ')}</span></button>`).join('') +
       (others.length ? `<select class="addcol" data-ssec="${esc(sec)}" aria-label="Set rules for another column in ${esc(secLabel(sec))}"><option value="">Another column…</option>${others.map(c => `<option value="${esc(c)}">${esc(prettyName(c))}</option>`).join('')}</select>` : '');
   }).join('') : '<p class="hint">No rules yet.</p>';
   if (pop) drawPop();
