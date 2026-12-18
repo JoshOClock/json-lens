@@ -661,6 +661,7 @@ const CHART_TYPES = { bar:'Bars', column:'Columns', line:'Line', scatter:'Scatte
 const SHARE_HUES = ['blue','orange','purple','green','red','yellow'];
 const chartOf = (sec, col) => charts.find(x => x.section === sec && x.col === col);
 const svgEsc = esc;
+let lvlDeep = false;
 function chartBody(type, pts, c, vs, single){
   // Two columns on one scale only when their sizes are alike; otherwise each is shown as % of its own max.
   const maxA = Math.max(0, ...pts.map(p => p.v ?? 0)), maxB = Math.max(0, ...pts.map(p => p.b ?? 0));
@@ -669,7 +670,7 @@ function chartBody(type, pts, c, vs, single){
   const raw = (p, k) => k === 'b' ? p.b : p.v;
   const fmt = (v, k) => fmtCell(v, k === 'b' ? vs : c);
   const missingB = vs && pts.every(p => p.b === undefined);
-  const tip = p => `${p.n.label}: ${prettyName(c)} ${fmtCell(p.v, c)}${vs && p.b !== undefined ? `, ${prettyName(vs)} ${fmtCell(p.b, vs)}` : ''}`;
+  const tip = p => `${lvlDeep && p.n.parent ? p.n.parent.label + ' › ' : ''}${p.n.label}: ${prettyName(c)} ${fmtCell(p.v, c)}${vs && p.b !== undefined ? `, ${prettyName(vs)} ${fmtCell(p.b, vs)}` : ''}`;
   const colorA = p => single && p.n.colors && p.n.colors[c] ? `var(--${p.n.colors[c]})` : 'var(--accent)';
   const series = vs ? ['a','b'] : ['a'];
   const sColor = k => k === 'b' ? 'var(--orange)' : 'var(--accent)';
@@ -716,8 +717,8 @@ function chartBody(type, pts, c, vs, single){
   const max = indexed ? 100 : nice(Math.max(0, ...pts.flatMap(p => series.map(k => val(p, k) ?? 0))));
   const y = v => T + ph - Math.max(0, v) / max * ph, slot = pw / Math.max(1, pts.length);
   const cx = i => L + slot * (i + .5);
-  const rot = pts.length > 8;
-  const labels = pts.map((p, i) => { const t = p.n.label.length > 10 ? p.n.label.slice(0, 9) + '…' : p.n.label;
+  const rot = pts.length > 8, step = Math.ceil(pts.length / 24);
+  const labels = pts.map((p, i) => { if (i % step) return ''; const t = p.n.label.length > 10 ? p.n.label.slice(0, 9) + '…' : p.n.label;
     return rot ? `<text class="ct" text-anchor="end" transform="translate(${cx(i) + 3},${T + ph + 12}) rotate(-35)">${esc(t)}</text>` : `<text class="ct" x="${cx(i)}" y="${T + ph + 16}" text-anchor="middle">${esc(t)}</text>`; }).join('');
   let marks = '';
   if (type === 'column'){
@@ -737,23 +738,28 @@ function chartsHtml(s){
   const sec = s.node.jpath, cols = s.cols.filter(c => chartOn(sec, c) && columnTypes[c] === 'number');
   if (!cols.length) return '';
   const sort = sorts[s.node.path];
-  const rows = sortedChildren(s.node, sort).filter(n => n.visible !== false);
+  // rows at each depth, in table order: level 1 is the section's rows, level 2 the rows inside them, and so on
+  const levels = [];
+  const walk = (n, d) => { sortedChildren(n, sort).forEach(ch => { if (ch.visible === false) return; (levels[d] = levels[d] || []).push(ch); if (ch.children.length) walk(ch, d + 1); }); };
+  walk(s.node, 0);
   const numCols = s.cols.filter(c => columnTypes[c] === 'number');
   const num = (n, k) => n.vals[k] && typeof n.vals[k].v === 'number' ? n.vals[k].v : undefined;
   return '<div class="charts">' + cols.map(c => {
     const ch = chartOf(sec, c), type = CHART_TYPES[ch.type] ? ch.type : 'bar';
+    const lv = Math.min(Math.max(1, +ch.level || 1), levels.length) - 1, rows = levels[lv] || [];
+    const levelSel = levels.length > 1 ? `<select class="csel" data-clevel="${esc(sec)}" data-ccol="${esc(c)}" aria-label="Rows to chart">${levels.map((l, i) => `<option value="${i + 1}"${i === lv ? ' selected' : ''}>${i === 0 ? 'Top rows' : i === 1 ? 'Rows inside' : `Level ${i + 1}`} (${l.length})</option>`).join('')}</select>` : '';
     const vs = ch.vs && ch.vs !== c && numCols.includes(ch.vs) ? ch.vs : undefined;
     const pts = rows.map(n => ({ n, v: num(n, c), b: vs ? num(n, vs) : undefined })).filter(p => p.v !== undefined || p.b !== undefined);
-    const shown = pts.slice(0, 40);
+    const CAP = 200, shown = pts.slice(0, CAP);
     const mode = totalOf(sec, c);
     const folders = s.node.children.some(n => n.children.length);
-    const note = folders && mode ? ` · folders show ${TOTAL_MODES[mode].toLowerCase()}` : '';
+    const note = folders && mode && rows.some(n => n.children.length) ? ` · folders show ${TOTAL_MODES[mode].toLowerCase()}` : '';
     const typeSel = `<select class="csel" data-ctype="${esc(sec)}" data-ccol="${esc(c)}" aria-label="Chart type">${Object.entries(CHART_TYPES).map(([k, l]) => `<option value="${k}"${k === type ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
     const vsSel = `<select class="csel" data-cvs="${esc(sec)}" data-ccol="${esc(c)}" aria-label="Compare with">${['<option value="">Compare…</option>'].concat(numCols.filter(k => k !== c).map(k => `<option value="${esc(k)}"${k === vs ? ' selected' : ''}>vs ${esc(prettyName(k))}</option>`)).join('')}</select>`;
-    return `<figure class="chart"><figcaption><b>${esc(prettyName(c))}${vs ? ` <span class="vs">vs</span> ${esc(prettyName(vs))}` : ''}</b><span>${shown.length} row${shown.length === 1 ? '' : 's'}${note}${pts.length > shown.length ? ` · first 40 of ${pts.length}` : ''}</span>
+    return `<figure class="chart"><figcaption><b>${esc(prettyName(c))}${vs ? ` <span class="vs">vs</span> ${esc(prettyName(vs))}` : ''}</b><span>${shown.length} row${shown.length === 1 ? '' : 's'}${note}${pts.length > shown.length ? ` · first ${CAP} of ${pts.length}` : ''}</span>
       <button class="chartx" data-chart="${esc(sec)}" data-ccol="${esc(c)}" aria-label="Hide ${esc(prettyName(c))} chart">✕</button></figcaption>
-      <div class="ctools">${typeSel}${numCols.length > 1 ? vsSel : ''}</div>
-      ${shown.length ? chartBody(type, shown, c, vs, !vs) : `<p class="hint">No values${folders && !mode ? '. Set a total so folder rows have a value to chart.' : '.'}</p>`}
+      <div class="ctools">${typeSel}${numCols.length > 1 ? vsSel : ''}${levelSel}</div>
+      ${shown.length ? (lvlDeep = lv > 0, chartBody(type, shown, c, vs, !vs)) : `<p class="hint">No values${folders && !mode ? '. Set a total so folder rows have a value to chart.' : '.'}</p>`}
     </figure>`;
   }).join('') + '</div>';
 }
@@ -1681,8 +1687,8 @@ window.addEventListener('beforeunload', e => { if (undoStack.length !== savedAt)
 wrapEl.addEventListener('change', e => {
   const cs = e.target.closest('.csel');
   if (cs){
-    const ch = chartOf(cs.dataset.ctype || cs.dataset.cvs, cs.dataset.ccol); if (!ch) return;
-    if (cs.dataset.ctype) ch.type = cs.value; else if (cs.value) ch.vs = cs.value; else delete ch.vs;
+    const ch = chartOf(cs.dataset.ctype || cs.dataset.cvs || cs.dataset.clevel, cs.dataset.ccol); if (!ch) return;
+    if (cs.dataset.ctype) ch.type = cs.value; else if (cs.dataset.clevel) ch.level = +cs.value; else if (cs.value) ch.vs = cs.value; else delete ch.vs;
     saveRules(); render(); return;
   }
   const fs = e.target.closest('.footsel'); if (!fs) return;
