@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>json-lens</title>
-<meta name="claude:search" content="A JSON viewer and editor that shows any JSON file as expandable tables, with a Lens button that switches between the table and the raw JSON, one per section, each with its own pinned column headers you can click to sort, spreadsheet-style cell editing with undo, and highlight rules. Drop a JSON file or load a sample of game data with heroes, worlds and items. Similar to a file explorer crossed with Excel conditional formatting.">
+<title>Tunebook</title>
+<meta name="claude:search" content="Tunebook is a JSON viewer and editor for game data that shows any JSON file as expandable tables, with a Lens button that switches between the table and the raw JSON, one per section, each with its own pinned column headers you can click to sort, spreadsheet-style cell editing with undo, and highlight rules. Drop a JSON file or load a sample of game data with heroes, worlds and items. Similar to a file explorer crossed with Excel conditional formatting.">
 <style>
 :root{color-scheme:dark;--gap-bg:#22314f55;--info-ink:#9ec1ff;--info-line:#34508a;--info-bg:#22314f;--faint:#6f7177;--card:#222326;--btn-hover:#3d4046;--info-bg2:#2c3e63;--shadow:rgba(0,0,0,.55);--btn:#34363b;--input:#1b1c1f;--chip:#2c2d31;--warn-ink:#ffc078;--warn-bg:#4a3213;--warn-line:#7a5520;--code-ink:#c9cbd1;--code-bg:#1a1b1e;--j-s:#b5e39a;--j-n:#f8c27a;--j-b:#d8a6f5;--j-null:#8a8f98;--info-ink2:#cfe0ff;--row-line:#303136;--row-hover:#34363c;--head-hover:#2e3035;--stick:#303238;--input-strong:#14151a;--flash:#4a5f8f;--ghost:#3a4560;--warn-badge:#5a3a12;--card-hover:#2a2c31;--pop-line:#4a4c53;--paste-bg:#15161a;--paste-ink:#d7d9de;
   
@@ -185,7 +185,7 @@ button:disabled{opacity:.45;cursor:default}
 <body>
 <div class="app">
   <div class="bar">
-    <h1>json-lens</h1>
+    <h1>Tunebook</h1>
     <button id="lensBtn" class="lens" aria-pressed="true" disabled title="Switch between the table and the raw JSON">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>Lens</button>
     <span class="file" id="fileName">No file loaded</span>
@@ -893,8 +893,8 @@ document.getElementById('loadAllRules').onclick = () => document.getElementById(
 const allRulesText = () => JSON.stringify({ rules: rules.map(r => ({ section: r.section, col: r.col, ...cleanRule(r) })), folders: totals }, null, 2) + '\n';
 document.getElementById('saveAllRules').onclick = async () => {
   const base = (currentName || 'data').replace(/\.json$/i, '');
-  const ok = await saveFile(base + '.lens.json', allRulesText());
-  document.getElementById('sideMsg').textContent = ok ? `Saved ${base}.lens.json.` : 'Not saved.';
+  const ok = await saveFile(base + '.tunebook.json', allRulesText());
+  document.getElementById('sideMsg').textContent = ok ? `Saved ${base}.tunebook.json.` : 'Not saved.';
 };
 
 // ---------- table events ----------
